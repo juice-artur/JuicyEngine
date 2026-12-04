@@ -4,6 +4,7 @@
 #include "ImGui/ImGuiLayer.h"
 #include "Platform/Vulkan/VulkanContext.h"
 #include "Platform/Vulkan/VulkanImGuiBackend.h"
+#include "Scene/Camera.h"
 
 #include <memory>
 
@@ -32,14 +33,19 @@ public:
     Sandbox()
     {
         auto& Vulkan = GetVulkanContext();
+        Vulkan.SetCamera(m_Camera);
 
         PushOverlay(std::make_unique<JuicyEngine::ImGuiLayer>(
             std::make_unique<JuicyEngine::VulkanImGuiBackend>(GetWindow(), Vulkan)));
-        PushLayer(std::make_unique<JuicyEngine::EditorLayer>(GetWindow(), Vulkan));
+        PushLayer(std::make_unique<JuicyEngine::EditorLayer>(
+            GetWindow(), *this, Vulkan, Vulkan, m_Camera));
         PushLayer(std::make_unique<ExampleLayer>());
     }
 
     ~Sandbox() {}
+
+private:
+    JuicyEngine::Camera m_Camera;
 };
 
 JuicyEngine::Application* JuicyEngine::CreateApplication()

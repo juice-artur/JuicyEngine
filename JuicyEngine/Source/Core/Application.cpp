@@ -98,9 +98,14 @@ void Application::Run()
     }
 }
 
-bool Application::OnWindowClose(WindowCloseEvent&)
+void Application::Close()
 {
     m_Running = false;
+}
+
+bool Application::OnWindowClose(WindowCloseEvent&)
+{
+    Close();
     return true;
 }
 

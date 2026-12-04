@@ -30,8 +30,12 @@ set(SOURCES
     Source/Renderer/Buffer.h
     Source/Renderer/Buffer.cpp
     Source/Renderer/Mesh.h
+    Source/Renderer/MeshLibrary.h
+    Source/Renderer/Viewport.h
     Source/Renderer/GLTFMeshLoader.h
     Source/Renderer/GLTFMeshLoader.cpp
+    Source/Scene/Camera.h
+    Source/Scene/Camera.cpp
     Source/Platform/Vulkan/VulkanContext.h
     Source/Platform/Vulkan/VulkanContext.cpp
     Source/Platform/Vulkan/VulkanDevice.h

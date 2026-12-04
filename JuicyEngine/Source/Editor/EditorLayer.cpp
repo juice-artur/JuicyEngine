@@ -1,16 +1,17 @@
 #include "EditorLayer.h"
 #include "jepch.h"
 
+#include "Core/Application.h"
 #include "Core/Window.h"
-#include "Platform/Vulkan/VulkanContext.h"
+#include "Renderer/MeshLibrary.h"
+#include "Renderer/Viewport.h"
+#include "Scene/Camera.h"
 #include "SDL3/SDL_dialog.h"
 
 #include "Events/MouseEvent.h"
 
 #include <imgui.h>
 #include <imgui_internal.h>
-#include <backends/imgui_impl_sdl3.h>
-#include <backends/imgui_impl_vulkan.h>
 
 #include <filesystem>
 #include <iterator>
@@ -30,8 +31,19 @@ void SDLCALL OnMeshFileSelected(void*, const char* const* Files, int)
 }
 }
 
-EditorLayer::EditorLayer(Window& Window, VulkanContext& Context)
-    : Layer("EditorLayer"), m_Window(Window), m_Context(Context) {}
+EditorLayer::EditorLayer(Window& Window,
+                         Application& Application,
+                         Viewport& Viewport,
+                         MeshLibrary& MeshLibrary,
+                         Camera& Camera)
+    : Layer("EditorLayer"),
+      m_Window(Window),
+      m_Application(Application),
+      m_Viewport(Viewport),
+      m_MeshLibrary(MeshLibrary),
+      m_Camera(Camera)
+{
+}
 
 EditorLayer::~EditorLayer() {}
 
@@ -102,7 +114,7 @@ void EditorLayer::OnUpdate()
             
             if (ImGui::MenuItem("Exit"))
             {
-                m_Window.SetEventCallback(nullptr);
+                m_Application.Close();
             }
             ImGui::EndMenu();
         }
@@ -113,7 +125,7 @@ void EditorLayer::OnUpdate()
         const auto Path = std::move(g_PendingMeshPath);
         g_PendingMeshPath.clear();
 
-        g_MeshStatus = m_Context.LoadMeshFromFile(Path) ?
+        g_MeshStatus = m_MeshLibrary.LoadFromFile(Path) ?
                            ("Loaded: " + Path.filename().string()) :
                            ("Failed: " + Path.filename().string());
     }
@@ -135,13 +147,13 @@ void EditorLayer::OnUpdate()
         uint32_t vp_width = static_cast<uint32_t>(viewport_panel_size.x);
         uint32_t vp_height = static_cast<uint32_t>(viewport_panel_size.y);
 
-        VkExtent2D current_size = m_Context.GetViewportSize();
-        if (current_size.width != vp_width || current_size.height != vp_height)
+        const ViewportSize current_size = m_Viewport.GetSize();
+        if (current_size.Width != vp_width || current_size.Height != vp_height)
         {
-            m_Context.ResizeViewportFramebuffer(vp_width, vp_height);
+            m_Viewport.Resize(vp_width, vp_height);
         }
 
-        ImTextureID texture_id = reinterpret_cast<ImTextureID>(m_Context.GetViewportDescriptorSet());
+        const ImTextureID texture_id = static_cast<ImTextureID>(m_Viewport.GetTextureID());
         ImGui::Image(texture_id, viewport_panel_size);
     }
     ImGui::End();
@@ -165,7 +177,7 @@ void EditorLayer::OnEvent(Event& event)
         if (!m_ViewportHovered)
             return false;
 
-        m_Context.ZoomCamera(e.GetYOffset());
+        m_Camera.Zoom(e.GetYOffset());
         return true; 
     });
 }

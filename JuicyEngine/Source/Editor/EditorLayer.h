@@ -4,13 +4,16 @@
 
 namespace JuicyEngine
 {
+class Application;
+class Camera;
+class MeshLibrary;
+class Viewport;
 class Window;
-class VulkanContext;
 
 class EditorLayer : public Layer
 {
 public:
-    EditorLayer(Window& Window, VulkanContext& Context);
+    EditorLayer(Window& Window, Application& Application, Viewport& Viewport, MeshLibrary& MeshLibrary, Camera& Camera);
     ~EditorLayer() override;
 
     void OnAttach() override;
@@ -20,7 +23,10 @@ public:
 
 private:
     Window& m_Window;
-    VulkanContext& m_Context;
+    Application& m_Application;
+    Viewport& m_Viewport;
+    MeshLibrary& m_MeshLibrary;
+    Camera& m_Camera;
 
     float m_FrameTime = 0.0f;
     bool first_frame = true;

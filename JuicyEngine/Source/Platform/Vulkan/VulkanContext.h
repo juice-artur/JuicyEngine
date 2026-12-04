@@ -14,12 +14,15 @@
 #include "VulkanTexture2D.h"
 #include "Renderer/GraphicsContext.h"
 #include "Renderer/Mesh.h"
+#include "Renderer/MeshLibrary.h"
+#include "Renderer/Viewport.h"
 #include "vulkan/vulkan.h"
 #include <filesystem>
 
 
 namespace JuicyEngine
 {
+class Camera;
 class VulkanUniformBuffer;
 class VulkanIndexBuffer;
 class VulkanVertexBuffer;
@@ -27,7 +30,7 @@ class IndexBuffer;
 class VulkanMesh;
 class VertexBuffer;
 
-class VulkanContext : public GraphicsContext
+class VulkanContext : public GraphicsContext, public Viewport, public MeshLibrary
 {
 public:
     VulkanContext();
@@ -38,6 +41,16 @@ public:
     virtual void Draw() override;
     virtual void WaitIdle() override;
     virtual void PrepareShutdown() override;
+
+    // Viewport
+    virtual void Resize(uint32_t Width, uint32_t Height) override;
+    virtual ViewportSize GetSize() const override;
+    virtual uint64_t GetTextureID() const override;
+
+    // MeshLibrary
+    virtual bool LoadFromFile(const std::filesystem::path& Path) override;
+
+    void SetCamera(const Camera& Camera);
 
     VulkanDevice* GetDevice() const;
     VkInstance GetInstance() const;
@@ -64,7 +77,6 @@ public:
     VkExtent2D GetViewportSize() const;
     
     bool LoadMeshFromFile(const std::filesystem::path& Path);
-    void ZoomCamera(float Delta);
 
 private:
     void CreateGraphicsPipeline();
@@ -136,15 +148,7 @@ private:
     
     std::unique_ptr<VulkanMesh> m_CurrentMesh;
     glm::mat4 m_CurrentModelMatrix = glm::mat4(1.0f);
-    
-    struct CameraState
-    {
-        glm::vec3 Position = glm::vec3(0.0f, 2.0f, -6.0f);
-        glm::vec3 Target   = glm::vec3(0.0f, 0.0f, 0.0f);
-        glm::vec3 Up       = glm::vec3(0.0f, 1.0f, 0.0f);
-        float FovDegrees   = 60.0f;
-        float MinDistance  = 1.0f;
-        float MaxDistance  = 50.0f;
-    } m_Camera;
+
+    const Camera* m_Camera = nullptr;
 };
 } // namespace JuicyEngine

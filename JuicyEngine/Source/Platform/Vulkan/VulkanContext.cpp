@@ -9,6 +9,7 @@
 #include "Core/Core.h"
 #include "Renderer/Pipeline.h"
 #include "Renderer/GLTFMeshLoader.h"
+#include "Scene/Camera.h"
 #define GLM_FORCE_RADIANS
 #include <array>
 #include <glm/glm.hpp>
@@ -62,12 +63,6 @@ void VulkanContext::Init(void* Window)
     IndexBuffer = std::make_unique<VulkanIndexBuffer>(*this, Indices);
     UniformBuffer = std::make_unique<VulkanUniformBuffer>(*this, static_cast<int>(sizeof(Ubo)));
     Texture = std::make_unique<VulkanTexture2D>(*this, "Assets/Textures/statue.jpg");
-
-    Ubo.View = glm::lookAt(glm::vec3(0.0f, 2.0f, -6.0f), glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
-    Ubo.Proj = glm::perspective(
-        glm::radians(60.0f), SwapChain.GetExtent().width / (float) SwapChain.GetExtent().height, 0.1f, 100.0f);
-    Ubo.Proj[1][1] *= -1;
-    UniformBuffer->UploadData(sizeof(Ubo), &Ubo);
 
     CreateDescriptorPool();
     CreateDescriptorSets();
@@ -222,11 +217,15 @@ void VulkanContext::Draw()
     auto CurrentTime = std::chrono::high_resolution_clock::now();
     float Time = std::chrono::duration<float, std::chrono::seconds::period>(CurrentTime - StartTime).count();
     
+    JE_CORE_ASSERT(m_Camera, "VulkanContext::Draw requires a camera. Call SetCamera() first.")
+
     Ubo.Model = m_CurrentMesh ? m_CurrentModelMatrix
                               : glm::rotate(glm::mat4(1.0f), Time * glm::radians(45.0f), glm::vec3(0.0f, 1.0f, 0.0f));
-    Ubo.View = glm::lookAt(m_Camera.Position, m_Camera.Target, m_Camera.Up);
-    Ubo.Proj = glm::perspective(glm::radians(m_Camera.FovDegrees), Aspect, 0.1f, 100.0f);
-    Ubo.Proj[1][1] *= -1;
+    Ubo.View = m_Camera->GetViewMatrix();
+    Ubo.Proj = m_Camera->GetProjectionMatrix(Aspect);
+    // Vulkan clip space has an inverted Y axis compared to the standard
+    // projection produced by the renderer-independent camera.
+    Ubo.Proj[1][1] *= -1.0f;
 
     UniformBuffer->UploadData(sizeof(Ubo), &Ubo);
 
@@ -658,6 +657,32 @@ VkFormat VulkanContext::FindSupportedFormat(const std::vector<VkFormat>& Candida
     return VK_FORMAT_UNDEFINED;
 }
 
+void VulkanContext::SetCamera(const Camera& Camera)
+{
+    m_Camera = &Camera;
+}
+
+void VulkanContext::Resize(uint32_t Width, uint32_t Height)
+{
+    ResizeViewportFramebuffer(Width, Height);
+}
+
+ViewportSize VulkanContext::GetSize() const
+{
+    const VkExtent2D Extent = GetViewportSize();
+    return {Extent.width, Extent.height};
+}
+
+uint64_t VulkanContext::GetTextureID() const
+{
+    return reinterpret_cast<uint64_t>(GetViewportDescriptorSet());
+}
+
+bool VulkanContext::LoadFromFile(const std::filesystem::path& Path)
+{
+    return LoadMeshFromFile(Path);
+}
+
 void VulkanContext::DestroyViewportFramebuffer()
 {
     m_ViewportRT.reset();
@@ -711,17 +736,5 @@ bool VulkanContext::LoadMeshFromFile(const std::filesystem::path& Path)
                                                  sizeof(Ubo));
     m_CurrentModelMatrix = Data->Transform;
     return true;
-}
-void VulkanContext::ZoomCamera(float Delta)
-{
-    const glm::vec3 Offset = m_Camera.Position - m_Camera.Target;
-    const float Distance = glm::length(Offset);
-    if (Distance < 1e-4f)
-        return;
-
-    const float NewDistance = glm::clamp(Distance * std::exp(-Delta * 0.1f),
-                                         m_Camera.MinDistance,
-                                         m_Camera.MaxDistance);
-    m_Camera.Position = m_Camera.Target + Offset * (NewDistance / Distance);
 }
 } // namespace JuicyEngine
