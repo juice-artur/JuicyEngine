@@ -23,4 +23,5 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 # Projects
 add_subdirectory(JuicyEngine)
+add_subdirectory(JuicyEditor)
 add_subdirectory(Sandbox)

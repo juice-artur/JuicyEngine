@@ -74,8 +74,6 @@ set(SOURCES
     Source/ImGui/ImGuiBackend.h
     Source/ImGui/ImGuiLayer.cpp
     Source/ImGui/ImGuiLayer.h
-    Source/Editor/EditorLayer.cpp
-    Source/Editor/EditorLayer.h
 )
 
 

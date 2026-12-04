@@ -15,7 +15,7 @@ set_target_properties(Sandbox PROPERTIES
         $<TARGET_FILE_DIR:Sandbox>
 )
 
-target_link_libraries(Sandbox JuicyEngine)
+target_link_libraries(Sandbox JuicyEngine JuicyEditor)
 
 target_include_directories(Sandbox PRIVATE Source)
 
