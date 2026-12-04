@@ -10,7 +10,6 @@
 namespace JuicyEngine
 {
 class GraphicsContext;
-class ImGuiLayer;
 class VulkanContext;
 
 class Application
@@ -23,10 +22,11 @@ public:
 
     void OnEvent(Event& e);
 
-    void PushLayer(Layer* layer);
-    void PushOverlay(Layer* layer);
+    void PushLayer(std::unique_ptr<Layer> layer);
+    void PushOverlay(std::unique_ptr<Layer> layer);
 
     Window& GetWindow();
+    GraphicsContext& GetContext();
     VulkanContext& GetVulkanContext();
 
 private:
@@ -36,7 +36,6 @@ private:
     std::unique_ptr<GraphicsContext> m_Context;
     bool m_Running = true;
     LayerStack m_LayerStack;
-    ImGuiLayer* m_ImGuiLayer = nullptr;
 };
 
 // To be defined in CLIENT

@@ -36,6 +36,8 @@ public:
     virtual void SwapBuffers() override;
     virtual void Shutdown() override;
     virtual void Draw() override;
+    virtual void WaitIdle() override;
+    virtual void PrepareShutdown() override;
 
     VulkanDevice* GetDevice() const;
     VkInstance GetInstance() const;

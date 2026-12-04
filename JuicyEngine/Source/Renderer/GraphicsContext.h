@@ -17,5 +17,10 @@ public:
     virtual void SwapBuffers() = 0;
     virtual void Shutdown() = 0;
     virtual void Draw() = 0;
+
+    // Waits for the GPU and releases resources that UI layers may still
+    // reference. Called after all layers have finished, before Shutdown().
+    virtual void WaitIdle() = 0;
+    virtual void PrepareShutdown() = 0;
 };
 } // namespace JuicyEngine

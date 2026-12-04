@@ -1,17 +1,17 @@
 #pragma once
 
 #include "Core/Layer.h"
-#include "vulkan/vulkan.h"
+
+#include <memory>
 
 namespace JuicyEngine
 {
-class Window;
-class VulkanContext;
+class ImGuiBackend;
 
 class ImGuiLayer : public Layer
 {
 public:
-    ImGuiLayer(Window& Window, VulkanContext& Context);
+    explicit ImGuiLayer(std::unique_ptr<ImGuiBackend> Backend);
     ~ImGuiLayer() override;
 
     void OnAttach() override;
@@ -19,12 +19,10 @@ public:
     void OnUpdate() override;
     void OnEvent(Event& event) override;
 
-    void Begin();
-    void Render();
+    void OnBeginFrame() override;
+    void OnEndFrame() override;
 
 private:
-    Window& m_Window;
-    VulkanContext& m_Context;
-    VkDescriptorPool ImGuiDescriptorPool = VK_NULL_HANDLE;
+    std::unique_ptr<ImGuiBackend> m_Backend;
 };
 } // namespace JuicyEngine

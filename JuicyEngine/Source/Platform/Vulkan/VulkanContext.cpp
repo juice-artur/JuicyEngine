@@ -125,6 +125,17 @@ void VulkanContext::SwapBuffers()
     }
 }
 
+void VulkanContext::WaitIdle()
+{
+    if (m_DeviceManager && m_DeviceManager->GetDevice())
+        vkDeviceWaitIdle(GetDevice()->GetLogicalDevice());
+}
+
+void VulkanContext::PrepareShutdown()
+{
+    DestroyViewportFramebuffer();
+}
+
 void VulkanContext::Shutdown()
 {
     vkDeviceWaitIdle(GetDevice()->GetLogicalDevice());
@@ -433,7 +444,7 @@ void VulkanContext::RecordCommandBuffer(VulkanRenderCommandBuffer& CB)
     RenderPass->Begin(CB.GetCommandBuffer(), SwapChain.GetExtent());
     RenderPass->End(CB.GetCommandBuffer());
 
-    if (ImGui::GetDrawData())
+    if (ImGui::GetCurrentContext() != nullptr && ImGui::GetDrawData())
     {
         VkImageMemoryBarrier Barrier {};
         Barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;

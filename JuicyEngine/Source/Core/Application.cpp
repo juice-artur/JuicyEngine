@@ -1,7 +1,6 @@
 #include "Application.h"
 #include "jepch.h"
 
-#include "ImGui/ImGuiLayer.h"
 #include "Renderer/GraphicsContext.h"
 #include "Platform/Vulkan/VulkanContext.h"
 
@@ -16,24 +15,21 @@ Application::Application()
     m_Window->SetEventCallback(BIND_EVENT_FN(OnEvent));
 
     m_Context = GraphicsContext::Create();
-
-    auto* Vulkan = static_cast<VulkanContext*>(m_Context.get());
-    Vulkan->Init(m_Window->GetNativeWindow());
-
-    m_ImGuiLayer = new ImGuiLayer(*m_Window, *Vulkan);
-    PushOverlay(m_ImGuiLayer);
+    m_Context->Init(m_Window->GetNativeWindow());
 }
 
 Application::~Application()
 {
-    auto* Vulkan = static_cast<VulkanContext*>(m_Context.get());
-
-    vkDeviceWaitIdle(Vulkan->GetDevice()->GetLogicalDevice());
-    Vulkan->DestroyViewportFramebuffer();
+    if (m_Context)
+    {
+        m_Context->WaitIdle();
+        m_Context->PrepareShutdown();
+    }
 
     m_LayerStack.Cleanup();
 
-    Vulkan->Shutdown();
+    if (m_Context)
+        m_Context->Shutdown();
 }
 
 Window& Application::GetWindow()
@@ -41,19 +37,24 @@ Window& Application::GetWindow()
     return *m_Window;
 }
 
+GraphicsContext& Application::GetContext()
+{
+    return *m_Context;
+}
+
 VulkanContext& Application::GetVulkanContext()
 {
     return *static_cast<VulkanContext*>(m_Context.get());
 }
 
-void Application::PushLayer(Layer* layer)
+void Application::PushLayer(std::unique_ptr<Layer> layer)
 {
-    m_LayerStack.PushLayer(layer);
+    m_LayerStack.PushLayer(std::move(layer));
 }
 
-void Application::PushOverlay(Layer* layer)
+void Application::PushOverlay(std::unique_ptr<Layer> layer)
 {
-    m_LayerStack.PushOverlay(layer);
+    m_LayerStack.PushOverlay(std::move(layer));
 }
 
 void Application::OnEvent(Event& e)
@@ -77,16 +78,20 @@ void Application::Run()
     {
         m_Window->OnUpdate();
 
-        if (m_ImGuiLayer)
-            m_ImGuiLayer->Begin();
+        for (const auto& layer : m_LayerStack)
+        {
+            layer->OnBeginFrame();
+        }
 
-        for (Layer* layer : m_LayerStack)
+        for (const auto& layer : m_LayerStack)
         {
             layer->OnUpdate();
         }
 
-        if (m_ImGuiLayer)
-            m_ImGuiLayer->Render();
+        for (const auto& layer : m_LayerStack)
+        {
+            layer->OnEndFrame();
+        }
 
         m_Context->Draw();
         m_Context->SwapBuffers();

@@ -19,6 +19,12 @@ public:
 
     virtual void OnEvent(Event&) {}
 
+    // Called around the update of all layers, in stack order. Intended for
+    // frame-scoped work such as starting and finishing a UI frame.
+    virtual void OnBeginFrame() {}
+
+    virtual void OnEndFrame() {}
+
     inline const std::string& GetName() const
     {
         return m_DebugName;

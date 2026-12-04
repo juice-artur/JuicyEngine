@@ -5,6 +5,7 @@
 #include "Events/Event.h"
 
 struct SDL_Window;
+union SDL_Event;
 
 namespace JuicyEngine
 {
@@ -25,6 +26,7 @@ class Window
 {
 public:
     using EventCallbackFn = std::function<void(Event&)>;
+    using NativeEventCallbackFn = std::function<void(SDL_Event&)>;
 
     virtual ~Window() {}
 
@@ -33,6 +35,8 @@ public:
     virtual uint32_t GetHeight() const = 0;
     // Window attributes
     virtual void SetEventCallback(const EventCallbackFn& callback) = 0;
+    // Optional hook for platform-native events, used by UI backends.
+    virtual void SetNativeEventCallback(const NativeEventCallbackFn&) {}
     virtual void SetVSync(bool enabled) = 0;
     virtual bool IsVSync() const = 0;
     virtual void* GetNativeWindow() const = 0;

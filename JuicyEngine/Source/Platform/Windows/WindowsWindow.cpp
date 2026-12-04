@@ -5,8 +5,6 @@
 #include "Events/MouseEvent.h"
 #include <SDL3/SDL.h>
 
-#include <backends/imgui_impl_sdl3.h>
-
 namespace JuicyEngine
 {
 static bool s_SDLInitialized = false;
@@ -55,7 +53,8 @@ void WindowsWindow::OnUpdate()
     SDL_Event event;
     while (SDL_PollEvent(&event))
     {
-        ImGui_ImplSDL3_ProcessEvent(&event);
+        if (m_Data.NativeEventCallback)
+            m_Data.NativeEventCallback(event);
 
         switch (event.type)
         {

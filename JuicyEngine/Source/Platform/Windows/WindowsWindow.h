@@ -25,6 +25,10 @@ public:
     {
         m_Data.EventCallback = callback;
     }
+    inline void SetNativeEventCallback(const NativeEventCallbackFn& callback) override
+    {
+        m_Data.NativeEventCallback = callback;
+    }
     void SetVSync(bool enabled) override;
     bool IsVSync() const override;
     void* GetNativeWindow() const override;
@@ -46,6 +50,7 @@ private:
         unsigned int Width, Height;
         bool VSync;
         EventCallbackFn EventCallback;
+        NativeEventCallbackFn NativeEventCallback;
     };
 
     WindowData m_Data;

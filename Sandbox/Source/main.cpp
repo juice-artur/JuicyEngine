@@ -1,7 +1,11 @@
 #include "JuicyEngine.h"
 #include "Core/Input.h"
 #include "Editor/EditorLayer.h"
+#include "ImGui/ImGuiLayer.h"
 #include "Platform/Vulkan/VulkanContext.h"
+#include "Platform/Vulkan/VulkanImGuiBackend.h"
+
+#include <memory>
 
 class ExampleLayer : public JuicyEngine::Layer
 {
@@ -27,8 +31,12 @@ class Sandbox : public JuicyEngine::Application
 public:
     Sandbox()
     {
-        PushLayer(new JuicyEngine::EditorLayer(GetWindow(), GetVulkanContext()));
-        PushLayer(new ExampleLayer());
+        auto& Vulkan = GetVulkanContext();
+
+        PushOverlay(std::make_unique<JuicyEngine::ImGuiLayer>(
+            std::make_unique<JuicyEngine::VulkanImGuiBackend>(GetWindow(), Vulkan)));
+        PushLayer(std::make_unique<JuicyEngine::EditorLayer>(GetWindow(), Vulkan));
+        PushLayer(std::make_unique<ExampleLayer>());
     }
 
     ~Sandbox() {}

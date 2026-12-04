@@ -1,6 +1,8 @@
 #include "jepch.h"
 #include "LayerStack.h"
 
+#include <algorithm>
+
 namespace JuicyEngine
 {
 
@@ -14,38 +16,38 @@ LayerStack::~LayerStack()
     Cleanup();
 }
 
-void LayerStack::PushLayer(Layer* layer)
+void LayerStack::PushLayer(std::unique_ptr<Layer> layer)
 {
-    m_Layers.emplace(layers_end(), layer);
-    m_LayerInsert++;
     layer->OnAttach();
+    m_Layers.emplace(layers_end(), std::move(layer));
+    m_LayerInsert++;
 }
 
-void LayerStack::PushOverlay(Layer* overlay)
+void LayerStack::PushOverlay(std::unique_ptr<Layer> overlay)
 {
-    m_Layers.emplace_back(overlay);
     overlay->OnAttach();
+    m_Layers.emplace_back(std::move(overlay));
 }
 
 void LayerStack::PopLayer(Layer* layer)
 {
     auto layersEnd = layers_end();
-    auto it = std::find(m_Layers.begin(), layersEnd, layer);
+    auto it = std::find_if(m_Layers.begin(), layersEnd, [layer](const std::unique_ptr<Layer>& item) { return item.get() == layer; });
     if (it != layersEnd)
     {
+        (*it)->OnDetach();
         m_Layers.erase(it);
         m_LayerInsert--;
-        layer->OnDetach();
     }
 }
 
 void LayerStack::PopOverlay(Layer* overlay)
 {
-    auto it = std::find(layers_end(), m_Layers.end(), overlay);
+    auto it = std::find_if(layers_end(), m_Layers.end(), [overlay](const std::unique_ptr<Layer>& item) { return item.get() == overlay; });
     if (it != m_Layers.end())
     {
+        (*it)->OnDetach();
         m_Layers.erase(it);
-        overlay->OnDetach();
     }
 }
 
@@ -53,8 +55,8 @@ void LayerStack::Cleanup()
 {
     for (auto it = m_Layers.rbegin(); it != m_Layers.rend(); ++it)
     {
-        (*it)->OnDetach();
-        delete *it;
+        if (*it)
+            (*it)->OnDetach();
     }
     m_Layers.clear();
     m_LayerInsert = 0;
