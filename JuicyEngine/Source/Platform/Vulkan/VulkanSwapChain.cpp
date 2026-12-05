@@ -1,12 +1,18 @@
 #include "VulkanSwapChain.h"
-#define NOMINMAX
-#include "VulkanContext.h"
+#include "Core/PlatformDetection.h"
 
+#if defined(JE_PLATFORM_WINDOWS)
+#define NOMINMAX
 #include <windows.h>
+#elif defined(JE_PLATFORM_LINUX)
+#include <SDL3/SDL_video.h>
+#endif
+
+#include "VulkanContext.h"
 #include <limits>
 
 #include "VulkanDevice.h"
-#include "Core/Core.h"
+#include "Core/Assert.h"
 
 namespace JuicyEngine
 {
@@ -141,11 +147,20 @@ VkExtent2D VulkanSwapChain::ChooseSwapExtent(const VkSurfaceCapabilitiesKHR& Cap
     }
     else
     {
+#if defined(JE_PLATFORM_WINDOWS)
         RECT Rect;
         GetClientRect(static_cast<HWND>(Window), &Rect);
 
         uint32_t Width = Rect.right - Rect.left;
         uint32_t Height = Rect.bottom - Rect.top;
+#elif defined(JE_PLATFORM_LINUX)
+        int WindowWidth = 0;
+        int WindowHeight = 0;
+        SDL_GetWindowSizeInPixels(static_cast<SDL_Window*>(Window), &WindowWidth, &WindowHeight);
+
+        uint32_t Width = static_cast<uint32_t>(WindowWidth);
+        uint32_t Height = static_cast<uint32_t>(WindowHeight);
+#endif
 
         VkExtent2D ActualExtent = {
             std::clamp(Width, Capabilities.minImageExtent.width, Capabilities.maxImageExtent.width),

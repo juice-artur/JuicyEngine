@@ -3,7 +3,7 @@
 #include <fstream>
 
 #include "jepch.h"
-#include "Core/Core.h"
+#include "Core/Assert.h"
 
 std::vector<char> JuicyEngine::VulkanShader::ReadFile(const std::string& Filename)
 {

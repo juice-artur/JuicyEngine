@@ -28,10 +28,10 @@ if(WIN32)
     if(TARGET SDL3::SDL3)
         copy_runtime_dll(Sandbox SDL3::SDL3)
     endif()
-    
-    add_custom_command(TARGET Sandbox POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_directory
-            ${CMAKE_SOURCE_DIR}/Sandbox/Assets
-            $<TARGET_FILE_DIR:Sandbox>/Assets
-    )
-endif() 
+endif()
+
+add_custom_command(TARGET Sandbox POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+        ${CMAKE_SOURCE_DIR}/Sandbox/Assets
+        $<TARGET_FILE_DIR:Sandbox>/Assets
+)

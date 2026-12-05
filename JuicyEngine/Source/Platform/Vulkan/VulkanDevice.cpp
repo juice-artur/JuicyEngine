@@ -4,7 +4,7 @@
 
 #include "jepch.h"
 #include "VulkanSwapChain.h"
-#include "Core/Core.h"
+#include "Core/Assert.h"
 
 namespace JuicyEngine
 {

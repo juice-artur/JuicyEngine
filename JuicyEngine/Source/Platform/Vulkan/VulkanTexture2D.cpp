@@ -1,8 +1,9 @@
+#define STBI_NO_SIMD
 #define STB_IMAGE_IMPLEMENTATION
 #include "VulkanTexture2D.h"
 #include "VulkanContext.h"
 #include "VulkanUtils.h"
-#include "Core/Core.h"
+#include "Core/Assert.h"
 
 #include <stb_image.h>
 

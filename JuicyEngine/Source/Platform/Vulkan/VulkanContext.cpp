@@ -6,7 +6,7 @@
 #include <vulkan/vk_enum_string_helper.h>
 #include "VulkanShader.h"
 #include "VulkanMesh.h"
-#include "Core/Core.h"
+#include "Core/Assert.h"
 #include "Renderer/Pipeline.h"
 #include "Renderer/GLTFMeshLoader.h"
 #include "Scene/Camera.h"

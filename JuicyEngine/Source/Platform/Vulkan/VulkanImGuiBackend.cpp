@@ -3,6 +3,7 @@
 #include "jepch.h"
 
 #include "Core/Window.h"
+#include "Core/Assert.h"
 #include "Platform/Vulkan/VulkanContext.h"
 
 #include <SDL3/SDL.h>

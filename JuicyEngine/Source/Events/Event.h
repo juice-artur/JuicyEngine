@@ -42,7 +42,7 @@ enum EventCategory
 #define EVENT_CLASS_TYPE(type)                                                                                         \
     static EventType GetStaticType()                                                                                   \
     {                                                                                                                  \
-        return EventType::##type;                                                                                      \
+        return EventType::type;                                                                                      \
     }                                                                                                                  \
     virtual EventType GetEventType() const override                                                                    \
     {                                                                                                                  \

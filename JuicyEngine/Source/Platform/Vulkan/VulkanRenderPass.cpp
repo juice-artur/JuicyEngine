@@ -1,7 +1,7 @@
 #include "VulkanRenderPass.h"
 
 #include "VulkanContext.h"
-#include "Core/Core.h"
+#include "Core/Assert.h"
 
 #include <array>
 

@@ -2,7 +2,7 @@
 #include "VulkanRenderTarget.h"
 #include "VulkanContext.h"
 #include "VulkanUtils.h"
-#include "Core/Core.h"
+#include "Core/Assert.h"
 
 #include <imgui.h>
 #include <backends/imgui_impl_vulkan.h>
@@ -60,11 +60,11 @@ VulkanRenderTarget::~VulkanRenderTarget()
 
 VulkanRenderTarget::VulkanRenderTarget(VulkanRenderTarget&& Other) noexcept
     : m_Context(Other.m_Context), Width(Other.Width), Height(Other.Height), ColorFormat(Other.ColorFormat), DepthFormat(Other.DepthFormat),
-      ImGuiLayout(Other.ImGuiLayout), ShadowSampler(Other.ShadowSampler), RenderPass(Other.RenderPass),
+      ImGuiLayout(Other.ImGuiLayout), ShadowSampler(Other.ShadowSampler), DepthFinalLayout(Other.DepthFinalLayout),
+      RenderPass(Other.RenderPass),
       ColorImage(std::move(Other.ColorImage)), DepthImage(std::move(Other.DepthImage)),
       Framebuffer(std::move(Other.Framebuffer)), Sampler(Other.Sampler), DescriptorSet(Other.DescriptorSet),
-      HasImGuiDescriptor(Other.HasImGuiDescriptor),
-      DepthFinalLayout(Other.DepthFinalLayout)
+      HasImGuiDescriptor(Other.HasImGuiDescriptor)
 {
     Other.RenderPass = VK_NULL_HANDLE;
     Other.Sampler = VK_NULL_HANDLE;

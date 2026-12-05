@@ -3,7 +3,7 @@
 #include "VulkanImage.h"
 #include "VulkanContext.h"
 #include "VulkanUtils.h"
-#include "Core/Core.h"
+#include "Core/Assert.h"
 
 namespace JuicyEngine
 {
@@ -13,7 +13,7 @@ VulkanImage::VulkanImage(VulkanContext& Context,
                          VkFormat Format,
                          VkImageUsageFlags Usage,
                          VkMemoryPropertyFlags Props)
-    : m_Context(Context), Width(Width), Height(Height), Format(Format)
+    : m_Context(Context), Format(Format), Width(Width), Height(Height)
 {
     CreateRawImage(Width, Height, Format, VK_IMAGE_TILING_OPTIMAL, Usage, Props, Image, Memory);
 

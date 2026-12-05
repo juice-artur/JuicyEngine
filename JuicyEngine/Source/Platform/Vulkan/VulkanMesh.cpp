@@ -4,7 +4,7 @@
 
 #include "Platform/Vulkan/VulkanBuffer.h"
 #include "Platform/Vulkan/VulkanContext.h"
-#include "Core/Core.h"
+#include "Core/Assert.h"
 
 namespace JuicyEngine
 {

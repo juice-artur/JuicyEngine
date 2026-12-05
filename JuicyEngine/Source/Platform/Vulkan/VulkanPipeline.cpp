@@ -1,7 +1,7 @@
 #include "VulkanPipeline.h"
 
 #include "VulkanContext.h"
-#include "Core/Core.h"
+#include "Core/Assert.h"
 #include "Renderer/Mesh.h"
 #include "Renderer/Pipeline.h"
 #include <array>

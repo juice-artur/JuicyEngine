@@ -2,8 +2,12 @@
 #include "VulkanDevice.h"
 #include "VulkanSurface.h"
 #include "jepch.h"
-#include "Core/Core.h"
+#include "Core/Assert.h"
 #include <vulkan/vk_enum_string_helper.h>
+
+#if defined(JE_PLATFORM_LINUX)
+#include <SDL3/SDL_vulkan.h>
+#endif
 
 namespace JuicyEngine
 {
@@ -51,10 +55,26 @@ void VulkanDeviceManager::CreateInstance()
         "VK_LAYER_KHRONOS_validation",
     };
 
-    JE_ASSERT(CheckValidationLayerSupport(InstanceLayers), "Validation layers requested, but not available!")
+    if (!CheckValidationLayerSupport(InstanceLayers))
+    {
+        JE_CORE_WARN("Validation layers requested, but not available!");
+        InstanceLayers.clear();
+    }
 
-    std::vector<const char*> InstanceExtensions = {
-        VK_EXT_DEBUG_UTILS_EXTENSION_NAME, VK_KHR_SURFACE_EXTENSION_NAME, "VK_KHR_win32_surface"};
+    std::vector<const char*> InstanceExtensions = {VK_EXT_DEBUG_UTILS_EXTENSION_NAME, VK_KHR_SURFACE_EXTENSION_NAME};
+
+#if defined(JE_PLATFORM_WINDOWS)
+    InstanceExtensions.push_back("VK_KHR_win32_surface");
+#elif defined(JE_PLATFORM_LINUX)
+    Uint32 SDLExtensionCount = 0;
+    const char* const* SDLExtensions = SDL_Vulkan_GetInstanceExtensions(&SDLExtensionCount);
+    JE_CORE_ASSERT(SDLExtensions != nullptr,
+                   "Failed to get SDL Vulkan instance extensions: {0}",
+                   SDL_GetError())
+
+    for (Uint32 i = 0; i < SDLExtensionCount; ++i)
+        InstanceExtensions.push_back(SDLExtensions[i]);
+#endif
 
     VkInstanceCreateInfo InstanceCreateInfo = {.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,
                                                .pNext = &DebugCreateInfo,

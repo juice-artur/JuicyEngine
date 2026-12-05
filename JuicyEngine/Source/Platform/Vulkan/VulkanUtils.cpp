@@ -1,7 +1,7 @@
 #include "VulkanUtils.h"
 
 #include "VulkanContext.h"
-#include "Core/Core.h"
+#include "Core/Assert.h"
 
 namespace JuicyEngine::RHI::Vulkan
 {

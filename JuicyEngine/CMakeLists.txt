@@ -4,6 +4,8 @@ set(SOURCES
     Source/jepch.h
     Source/JuicyEngine.h
     Source/Core/Core.h
+    Source/Core/Assert.h
+    Source/Core/PlatformDetection.h
     Source/Core/EntryPoint.h
     Source/Core/Application.h
     Source/Core/Application.cpp
@@ -20,10 +22,6 @@ set(SOURCES
     Source/Events/Event.h
     Source/Events/KeyEvent.h
     Source/Events/MouseEvent.h
-    Source/Platform/Windows/WindowsWindow.cpp
-    Source/Platform/Windows/WindowsWindow.h
-    Source/Platform/Windows/WindowsInput.h
-    Source/Platform/Windows/WindowsInput.cpp
     Source/Renderer/GraphicsContext.h
     Source/Renderer/GraphicsContext.cpp
     Source/Renderer/Pipeline.h
@@ -76,6 +74,25 @@ set(SOURCES
     Source/ImGui/ImGuiLayer.h
 )
 
+if(WIN32)
+    set(PLATFORM_SOURCES
+        Source/Platform/Windows/WindowsWindow.cpp
+        Source/Platform/Windows/WindowsWindow.h
+        Source/Platform/Windows/WindowsInput.cpp
+        Source/Platform/Windows/WindowsInput.h
+    )
+elseif(UNIX AND NOT APPLE)
+    set(PLATFORM_SOURCES
+        Source/Platform/Linux/LinuxWindow.cpp
+        Source/Platform/Linux/LinuxWindow.h
+        Source/Platform/Linux/LinuxInput.cpp
+        Source/Platform/Linux/LinuxInput.h
+    )
+else()
+    message(FATAL_ERROR "Unsupported platform")
+endif()
+
+list(APPEND SOURCES ${PLATFORM_SOURCES})
 
 add_subdirectory(vendor)
 

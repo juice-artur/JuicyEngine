@@ -1,5 +1,6 @@
 #include "WindowsWindow.h"
 #include "Core/Log.h"
+#include "Core/Assert.h"
 #include "Events/ApplicationEvent.h"
 #include "Events/KeyEvent.h"
 #include "Events/MouseEvent.h"
