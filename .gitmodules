@@ -1,13 +1,17 @@
 [submodule "JuicyEngine/vendor/SDL"]
 	path = JuicyEngine/vendor/SDL
 	url = https://github.com/juice-artur/SDL
+	update = none
 [submodule "JuicyEngine/vendor/spdlog"]
 	path = JuicyEngine/vendor/spdlog
 	url = https://github.com/juice-artur/spdlog.git
+	update = none
 [submodule "JuicyEngine/vendor/imgui-docking"]
 	path = JuicyEngine/vendor/imgui-docking
 	url = https://github.com/juice-artur/imgui.git
 	branch = docking
+	update = none
 [submodule "JuicyEngine/vendor/tinygltf"]
 	path = JuicyEngine/vendor/tinygltf
 	url = https://github.com/juice-artur/tinygltf.git
+	update = none
