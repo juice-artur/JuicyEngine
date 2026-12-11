@@ -65,7 +65,7 @@ void VulkanContext::Init(void* Window)
     VertexBuffer = std::make_unique<VulkanVertexBuffer>(*this, Vertices);
     IndexBuffer = std::make_unique<VulkanIndexBuffer>(*this, Indices);
     for (auto& Buffer : FallbackUniformBuffers)
-        Buffer = std::make_unique<VulkanUniformBuffer>(*this, sizeof(UniformBufferObject));
+        Buffer = std::make_unique<VulkanUniformBuffer>(*this, static_cast<int>(sizeof(UniformBufferObject)));
     Texture = std::make_unique<VulkanTexture2D>(*this, "Assets/Textures/statue.jpg");
 
     CreateDescriptorPool();
@@ -763,8 +763,8 @@ int32_t VulkanContext::PickObject(int32_t X, int32_t Y)
         static_cast<uint32_t>(Y) >= Extent.height)
         return -1;
 
-    const VkImage ObjectIDImage = m_ViewportRT->GetObjectIDImage();
-    if (ObjectIDImage == VK_NULL_HANDLE)
+    const VkImage RTObjectIDImage = m_ViewportRT->GetObjectIDImage();
+    if (RTObjectIDImage == VK_NULL_HANDLE)
         return -1;
 
     const VkDevice Device = GetDevice()->GetLogicalDevice();
@@ -790,7 +790,7 @@ int32_t VulkanContext::PickObject(int32_t X, int32_t Y)
     Barrier.newLayout = VK_IMAGE_LAYOUT_GENERAL;
     Barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
     Barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-    Barrier.image = ObjectIDImage;
+    Barrier.image = RTObjectIDImage;
     Barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
     Barrier.subresourceRange.baseMipLevel = 0;
     Barrier.subresourceRange.levelCount = 1;
@@ -821,7 +821,7 @@ int32_t VulkanContext::PickObject(int32_t X, int32_t Y)
     Region.imageOffset = {X, Y, 0};
     Region.imageExtent = {1, 1, 1};
 
-    vkCmdCopyImageToBuffer(Cmd, ObjectIDImage, VK_IMAGE_LAYOUT_GENERAL, ReadbackBuffer, 1, &Region);
+    vkCmdCopyImageToBuffer(Cmd, RTObjectIDImage, VK_IMAGE_LAYOUT_GENERAL, ReadbackBuffer, 1, &Region);
 
     RHI::Vulkan::VulkanUtils::EndSingleTimeCommands(*this, Cmd);
 

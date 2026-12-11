@@ -37,7 +37,7 @@ VulkanMesh::VulkanMesh(VulkanContext& Context,
 
     m_UniformBuffers.reserve(FrameCount);
     for (uint32_t Frame = 0; Frame < FrameCount; ++Frame)
-        m_UniformBuffers.push_back(std::make_unique<VulkanUniformBuffer>(m_Context, sizeof(UniformBufferObject)));
+        m_UniformBuffers.push_back(std::make_unique<VulkanUniformBuffer>(m_Context, static_cast<int>(sizeof(UniformBufferObject))));
 
     const std::vector<VkDescriptorSetLayout> Layouts(FrameCount, Layout);
     m_DescriptorSets.resize(FrameCount);
