@@ -55,6 +55,9 @@ void VulkanContext::Init(void* Window)
     CommandBuffers.resize(MAX_FRAMES_IN_FLIGHT);
     for (auto& CB : CommandBuffers)
         CB.Init(GetDevice()->GetLogicalDevice(), CommandPool);
+
+    CreateSceneDescriptorSetLayout();
+
     CreateGraphicsPipeline();
     CreateViewportGraphicsPipeline();
     CreateSyncObjects();
@@ -141,7 +144,8 @@ void VulkanContext::Shutdown()
     m_Meshes.clear();
     
     vkDestroyDescriptorPool(GetDevice()->GetLogicalDevice(), DescriptorPool, nullptr);
-
+    DestroySceneDescriptorSetLayout();
+    
     VertexBuffer.reset();
     IndexBuffer.reset();
     Texture.reset();
@@ -291,6 +295,7 @@ void VulkanContext::CreateGraphicsPipeline()
     fragShaderStageInfo.pName = "main";
 
     PipelineCreateInfo Info = {};
+    Info.DescriptorSetLayout = m_SceneDescriptorSetLayout;
     Info.RenderPass = RenderPass->GetVulkanRenderPass();
     Info.VulkanShaderModules = std::vector {VertShaderStageInfo, fragShaderStageInfo};
     GraphicsPipeline.Create(Info);
@@ -324,6 +329,7 @@ void VulkanContext::CreateViewportGraphicsPipeline()
 
     PipelineCreateInfo Info = {};
     Info.RenderPass = m_ViewportRT->GetRenderPass();
+    Info.DescriptorSetLayout = m_SceneDescriptorSetLayout;
     Info.VulkanShaderModules = std::vector {VertShaderStageInfo, fragShaderStageInfo};
     Info.ColorAttachmentCount = 2;
     Info.PushConstantRanges = {
@@ -600,7 +606,7 @@ void VulkanContext::CreateDescriptorPool()
 void VulkanContext::CreateDescriptorSets()
 {
     std::array<VkDescriptorSetLayout, MAX_FRAMES_IN_FLIGHT> SetLayouts;
-    SetLayouts.fill(GraphicsPipeline.GetDescriptorSetLayout());
+    SetLayouts.fill(m_SceneDescriptorSetLayout);
 
     VkDescriptorSetAllocateInfo AllocInfo {};
     AllocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
@@ -858,7 +864,7 @@ bool VulkanContext::LoadMeshFromFile(const std::filesystem::path& Path)
     Data->Transform = glm::rotate(glm::mat4(1.0f), glm::radians(90.0f), glm::vec3(0, 1, 0)) * Data->Transform;
 
     auto Mesh = std::make_unique<VulkanMesh>(*this, *Data, DescriptorPool,
-                                             GraphicsPipeline.GetDescriptorSetLayout(), MAX_FRAMES_IN_FLIGHT);
+                                             m_SceneDescriptorSetLayout, MAX_FRAMES_IN_FLIGHT);
     if (!Mesh->IsValid())
         return false;
 
@@ -874,4 +880,39 @@ void VulkanContext::ClearMeshes()
     WaitIdle();
     m_Meshes.clear();
 }
+
+void VulkanContext::CreateSceneDescriptorSetLayout()
+{
+    VkDescriptorSetLayoutBinding UboLayoutBinding {};
+    UboLayoutBinding.binding = 0;
+    UboLayoutBinding.descriptorCount = 1;
+    UboLayoutBinding.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+    UboLayoutBinding.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
+
+    VkDescriptorSetLayoutBinding SamplerLayoutBinding {};
+    SamplerLayoutBinding.binding = 1;
+    SamplerLayoutBinding.descriptorCount = 1;
+    SamplerLayoutBinding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    SamplerLayoutBinding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+
+    std::array<VkDescriptorSetLayoutBinding, 2> Bindings = {UboLayoutBinding, SamplerLayoutBinding};
+
+    VkDescriptorSetLayoutCreateInfo LayoutInfo {};
+    LayoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+    LayoutInfo.bindingCount = static_cast<uint32_t>(Bindings.size());
+    LayoutInfo.pBindings = Bindings.data();
+
+    auto Result = vkCreateDescriptorSetLayout(GetDevice()->GetLogicalDevice(), &LayoutInfo, nullptr, &m_SceneDescriptorSetLayout);
+    JE_CORE_ASSERT(Result == VK_SUCCESS, "Failed to create scene descriptor set layout!")
+}
+
+void VulkanContext::DestroySceneDescriptorSetLayout()
+{
+    if (m_SceneDescriptorSetLayout != VK_NULL_HANDLE)
+    {
+        vkDestroyDescriptorSetLayout(GetDevice()->GetLogicalDevice(), m_SceneDescriptorSetLayout, nullptr);
+        m_SceneDescriptorSetLayout = VK_NULL_HANDLE;
+    }
+}
+
 } // namespace JuicyEngine

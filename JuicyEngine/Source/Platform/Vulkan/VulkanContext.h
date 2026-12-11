@@ -45,6 +45,8 @@ public:
     virtual void WaitIdle() override;
     virtual void PrepareShutdown() override;
 
+    VkDescriptorSetLayout GetSceneDescriptorSetLayout() const { return m_SceneDescriptorSetLayout; }
+
     // Viewport
     virtual void Resize(uint32_t Width, uint32_t Height) override;
     virtual ViewportSize GetSize() const override;
@@ -95,6 +97,10 @@ public:
 private:
     void CreateGraphicsPipeline();
     void CreateViewportGraphicsPipeline();
+
+    void CreateSceneDescriptorSetLayout();
+    void DestroySceneDescriptorSetLayout();
+
 
     void CreateImGuiRenderPass();
     void CreateImGuiFramebuffers();
@@ -163,5 +169,7 @@ private:
     std::vector<std::unique_ptr<VulkanMesh>> m_Meshes;
 
     const Camera* m_Camera = nullptr;
+
+    VkDescriptorSetLayout m_SceneDescriptorSetLayout = VK_NULL_HANDLE;
 };
 } // namespace JuicyEngine

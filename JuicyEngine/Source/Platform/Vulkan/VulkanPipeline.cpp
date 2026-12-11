@@ -10,6 +10,9 @@ namespace JuicyEngine
 {
 void VulkanPipeline::Create(const PipelineCreateInfo& Info)
 {
+    JE_CORE_ASSERT(Info.DescriptorSetLayout != VK_NULL_HANDLE, "Pipeline requires a descriptor set layout!");
+    DescriptorSetLayout = Info.DescriptorSetLayout;
+
     VkVertexInputBindingDescription BindingDescriptions = {
         .binding = 0,
         .stride = sizeof(Vertex),
@@ -102,30 +105,8 @@ void VulkanPipeline::Create(const PipelineCreateInfo& Info)
     DynamicState.dynamicStateCount = static_cast<uint32_t>(DynamicStates.size());
     DynamicState.pDynamicStates = DynamicStates.data();
 
-    VkDescriptorSetLayoutBinding UboLayoutBinding {};
-    UboLayoutBinding.binding = 0;
-    UboLayoutBinding.descriptorCount = 1;
-    UboLayoutBinding.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-    UboLayoutBinding.pImmutableSamplers = nullptr;
-    UboLayoutBinding.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
 
-    VkDescriptorSetLayoutBinding SamplerLayoutBinding {};
-    SamplerLayoutBinding.binding = 1;
-    SamplerLayoutBinding.descriptorCount = 1;
-    SamplerLayoutBinding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    SamplerLayoutBinding.pImmutableSamplers = nullptr;
-    SamplerLayoutBinding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
 
-    std::array<VkDescriptorSetLayoutBinding, 2> Bindings = {UboLayoutBinding, SamplerLayoutBinding};
-
-    VkDescriptorSetLayoutCreateInfo LayoutInfo {};
-    LayoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-    LayoutInfo.bindingCount = static_cast<uint32_t>(Bindings.size());
-    LayoutInfo.pBindings = Bindings.data();
-
-    auto CreateDescriptorResult = vkCreateDescriptorSetLayout(
-        m_Context.GetDevice()->GetLogicalDevice(), &LayoutInfo, nullptr, &DescriptorSetLayout);
-    JE_CORE_ASSERT(CreateDescriptorResult == VK_SUCCESS, "Failed to create descriptor set layout!")
 
     VkPipelineLayoutCreateInfo PipelineLayoutInfo {};
     PipelineLayoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
@@ -164,9 +145,13 @@ void VulkanPipeline::Create(const PipelineCreateInfo& Info)
 
 void VulkanPipeline::Shutdown()
 {
-    vkDestroyPipeline(m_Context.GetDevice()->GetLogicalDevice(), Pipeline, nullptr);
-    vkDestroyPipelineLayout(m_Context.GetDevice()->GetLogicalDevice(), PipelineLayout, nullptr);
-    vkDestroyDescriptorSetLayout(m_Context.GetDevice()->GetLogicalDevice(), DescriptorSetLayout, nullptr);
+    const VkDevice Device = m_Context.GetDevice()->GetLogicalDevice();
+    vkDestroyPipeline(Device, Pipeline, nullptr);
+    vkDestroyPipelineLayout(Device, PipelineLayout, nullptr);
+
+    Pipeline = VK_NULL_HANDLE;
+    PipelineLayout = VK_NULL_HANDLE;
+    DescriptorSetLayout = VK_NULL_HANDLE; // borrowed, not owned
 }
 
 void VulkanPipeline::Bind(VkCommandBuffer CommandBuffer)
