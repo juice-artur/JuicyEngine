@@ -305,7 +305,7 @@ void VulkanContext::CreateViewportGraphicsPipeline()
         return;
 
     auto VertShaderCode = VulkanShader::ReadFile("Assets/Shaders/vert.spv");
-    auto FragShaderCode = VulkanShader::ReadFile("Assets/Shaders/frag.spv");
+    auto FragShaderCode = VulkanShader::ReadFile("Assets/Shaders/frag_viewport.spv");
 
     VkShaderModule VertShaderModule = VulkanShader::CreateShaderModule(GetDevice()->GetLogicalDevice(), VertShaderCode);
     VkShaderModule FragShaderModule = VulkanShader::CreateShaderModule(GetDevice()->GetLogicalDevice(), FragShaderCode);
