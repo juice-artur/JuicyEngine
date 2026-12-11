@@ -19,6 +19,7 @@ public:
         uint32_t Height = 0;
         VkFormat ColorFormat = VK_FORMAT_B8G8R8A8_SRGB;
         VkFormat DepthFormat = VK_FORMAT_UNDEFINED;
+        VkFormat ObjectIDFormat = VK_FORMAT_UNDEFINED;
         VkImageUsageFlags ExtraColorUsage = 0;
         VkImageUsageFlags ExtraDepthUsage = 0;
         bool CreateImGuiDescriptor = false;
@@ -48,6 +49,12 @@ public:
         return {Width, Height};
     }
     VkImageView GetColorImageView() const;
+
+     VkImage GetObjectIDImage() const
+    {
+        return ObjectIDImage ? ObjectIDImage->GetImage() : VK_NULL_HANDLE;
+    }
+
     VkImageView GetDepthImageView() const;
     VkSampler GetSampler() const
     {
@@ -68,6 +75,7 @@ private:
     uint32_t Width = 0;
     uint32_t Height = 0;
     VkFormat ColorFormat = VK_FORMAT_UNDEFINED;
+    VkFormat ObjectIDFormat = VK_FORMAT_UNDEFINED;
     VkFormat DepthFormat = VK_FORMAT_UNDEFINED;
     VkImageLayout ImGuiLayout = VK_IMAGE_LAYOUT_GENERAL;
     bool ShadowSampler = false;
@@ -76,6 +84,7 @@ private:
 
     VkRenderPass RenderPass = VK_NULL_HANDLE;
     std::unique_ptr<VulkanImage> ColorImage;
+    std::unique_ptr<VulkanImage> ObjectIDImage;
     std::unique_ptr<VulkanImage> DepthImage;
     std::unique_ptr<VulkanFramebuffer> Framebuffer;
     VkSampler Sampler = VK_NULL_HANDLE;

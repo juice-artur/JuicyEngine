@@ -11,7 +11,8 @@ VulkanMesh::VulkanMesh(VulkanContext& Context,
                        VkDescriptorSetLayout Layout,
                        uint32_t FrameCount)
     : m_Context(Context), m_Pool(Pool), m_IndexCount(static_cast<uint32_t>(Data.Indices.size())),
-      m_Model(Data.Transform)
+      m_Model(Data.Transform),
+      m_Name(Data.Name)
 {
     const VkDevice Device = m_Context.GetDevice()->GetLogicalDevice();
 

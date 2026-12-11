@@ -4,6 +4,7 @@
 #include "Platform/Vulkan/VulkanBuffer.h"
 #include "Platform/Vulkan/VulkanTexture2D.h"
 #include "vulkan/vulkan.h"
+#include <string>
 
 namespace JuicyEngine
 {
@@ -23,6 +24,7 @@ public:
     VkBuffer GetIndexBuffer() const { return m_IndexBuffer->GetBuffer(); }
     VkIndexType GetIndexType() const { return VK_INDEX_TYPE_UINT32; }
     uint32_t GetIndexCount() const { return m_IndexCount; }
+    const std::string& GetName() const { return m_Name; }
     bool IsValid() const { return !m_DescriptorSets.empty(); }
     VkDescriptorSet GetDescriptorSet(uint32_t FrameIndex) const { return m_DescriptorSets[FrameIndex]; }
     void UpdateUniforms(uint32_t FrameIndex, const glm::mat4& View, const glm::mat4& Proj);
@@ -40,5 +42,6 @@ private:
     VkDescriptorPool m_Pool = VK_NULL_HANDLE;
     uint32_t m_IndexCount = 0;
     glm::mat4 m_Model;
+    std::string m_Name;
 };
 } // namespace JuicyEngine

@@ -75,17 +75,21 @@ void VulkanPipeline::Create(const PipelineCreateInfo& Info)
     DepthStencil.depthBoundsTestEnable = VK_FALSE;
     DepthStencil.stencilTestEnable = VK_FALSE;
 
-    VkPipelineColorBlendAttachmentState ColorBlendAttachment {};
-    ColorBlendAttachment.colorWriteMask =
-        VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
-    ColorBlendAttachment.blendEnable = VK_FALSE;
+    std::vector<VkPipelineColorBlendAttachmentState> ColorBlendAttachments(Info.ColorAttachmentCount);
+    for (auto& Attachment : ColorBlendAttachments)
+    {
+        Attachment = {};
+        Attachment.colorWriteMask =
+            VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+        Attachment.blendEnable = VK_FALSE;
+    }
 
     VkPipelineColorBlendStateCreateInfo ColorBlending {};
     ColorBlending.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
     ColorBlending.logicOpEnable = VK_FALSE;
     ColorBlending.logicOp = VK_LOGIC_OP_COPY;
-    ColorBlending.attachmentCount = 1;
-    ColorBlending.pAttachments = &ColorBlendAttachment;
+    ColorBlending.attachmentCount = static_cast<uint32_t>(ColorBlendAttachments.size());
+    ColorBlending.pAttachments = ColorBlendAttachments.data();
     ColorBlending.blendConstants[0] = 0.0f;
     ColorBlending.blendConstants[1] = 0.0f;
     ColorBlending.blendConstants[2] = 0.0f;
@@ -127,7 +131,8 @@ void VulkanPipeline::Create(const PipelineCreateInfo& Info)
     PipelineLayoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
     PipelineLayoutInfo.setLayoutCount = 1;
     PipelineLayoutInfo.pSetLayouts = &DescriptorSetLayout;
-    PipelineLayoutInfo.pushConstantRangeCount = 0;
+    PipelineLayoutInfo.pushConstantRangeCount = static_cast<uint32_t>(Info.PushConstantRanges.size());
+    PipelineLayoutInfo.pPushConstantRanges = Info.PushConstantRanges.data();
 
     auto PipelineLayoutResult =
         vkCreatePipelineLayout(m_Context.GetDevice()->GetLogicalDevice(), &PipelineLayoutInfo, nullptr, &PipelineLayout);

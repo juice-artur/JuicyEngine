@@ -9,5 +9,7 @@ struct PipelineCreateInfo
 {
     VkRenderPass RenderPass = VK_NULL_HANDLE;
     std::vector<VkPipelineShaderStageCreateInfo> VulkanShaderModules;
+    uint32_t ColorAttachmentCount = 1;
+    std::vector<VkPushConstantRange> PushConstantRanges;
 };
 } // namespace JuicyEngine
