@@ -1,6 +1,7 @@
 ﻿#pragma once
 
 #include "Renderer/Mesh.h"
+#include "Platform/Vulkan/VulkanBuffer.h"
 #include "Platform/Vulkan/VulkanTexture2D.h"
 #include "vulkan/vulkan.h"
 
@@ -15,15 +16,16 @@ public:
                const Mesh& Data,
                VkDescriptorPool Pool,
                VkDescriptorSetLayout Layout,
-               VkBuffer UniformBuffer,
-               VkDeviceSize UniformBufferSize);
+               uint32_t FrameCount);
     ~VulkanMesh();
 
     VkBuffer GetVertexBuffer() const { return m_VertexBuffer->GetBuffer(); }
     VkBuffer GetIndexBuffer() const { return m_IndexBuffer->GetBuffer(); }
     VkIndexType GetIndexType() const { return VK_INDEX_TYPE_UINT32; }
     uint32_t GetIndexCount() const { return m_IndexCount; }
-    VkDescriptorSet GetDescriptorSet() const { return m_DescriptorSet; }
+    bool IsValid() const { return !m_DescriptorSets.empty(); }
+    VkDescriptorSet GetDescriptorSet(uint32_t FrameIndex) const { return m_DescriptorSets[FrameIndex]; }
+    void UpdateUniforms(uint32_t FrameIndex, const glm::mat4& View, const glm::mat4& Proj);
 
     VulkanMesh(const VulkanMesh&) = delete;
     VulkanMesh& operator=(const VulkanMesh&) = delete;
@@ -33,8 +35,10 @@ private:
     std::unique_ptr<VulkanVertexBuffer> m_VertexBuffer;
     std::unique_ptr<VulkanIndexBuffer> m_IndexBuffer;
     std::unique_ptr<VulkanTexture2D> m_Texture;
+    std::vector<std::unique_ptr<VulkanUniformBuffer>> m_UniformBuffers;
+    std::vector<VkDescriptorSet> m_DescriptorSets;
     VkDescriptorPool m_Pool = VK_NULL_HANDLE;
-    VkDescriptorSet m_DescriptorSet = VK_NULL_HANDLE;
     uint32_t m_IndexCount = 0;
+    glm::mat4 m_Model;
 };
 } // namespace JuicyEngine

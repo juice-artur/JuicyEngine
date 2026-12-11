@@ -61,7 +61,8 @@ void VulkanContext::Init(void* Window)
 
     VertexBuffer = std::make_unique<VulkanVertexBuffer>(*this, Vertices);
     IndexBuffer = std::make_unique<VulkanIndexBuffer>(*this, Indices);
-    UniformBuffer = std::make_unique<VulkanUniformBuffer>(*this, static_cast<int>(sizeof(Ubo)));
+    for (auto& Buffer : FallbackUniformBuffers)
+        Buffer = std::make_unique<VulkanUniformBuffer>(*this, sizeof(UniformBufferObject));
     Texture = std::make_unique<VulkanTexture2D>(*this, "Assets/Textures/statue.jpg");
 
     CreateDescriptorPool();
@@ -137,14 +138,15 @@ void VulkanContext::Shutdown()
 
     GraphicsPipeline.Shutdown();
     ViewportGraphicsPipeline.Shutdown();
-    m_CurrentMesh.reset();
+    m_Meshes.clear();
     
     vkDestroyDescriptorPool(GetDevice()->GetLogicalDevice(), DescriptorPool, nullptr);
 
     VertexBuffer.reset();
     IndexBuffer.reset();
     Texture.reset();
-    UniformBuffer.reset();
+    for (auto& Buffer : FallbackUniformBuffers)
+        Buffer.reset();
 
     vkDestroyCommandPool(GetDevice()->GetLogicalDevice(), CommandPool, nullptr);
 
@@ -213,21 +215,30 @@ void VulkanContext::Draw()
     
     const VkExtent2D Extent = m_ViewportRT ? m_ViewportRT->GetExtent() : SwapChain.GetExtent();
     const float Aspect = Extent.height > 0 ? static_cast<float>(Extent.width) / Extent.height : 1.0f;
-    static auto StartTime = std::chrono::high_resolution_clock::now();
-    auto CurrentTime = std::chrono::high_resolution_clock::now();
-    float Time = std::chrono::duration<float, std::chrono::seconds::period>(CurrentTime - StartTime).count();
-    
     JE_CORE_ASSERT(m_Camera, "VulkanContext::Draw requires a camera. Call SetCamera() first.")
 
-    Ubo.Model = m_CurrentMesh ? m_CurrentModelMatrix
-                              : glm::rotate(glm::mat4(1.0f), Time * glm::radians(45.0f), glm::vec3(0.0f, 1.0f, 0.0f));
-    Ubo.View = m_Camera->GetViewMatrix();
-    Ubo.Proj = m_Camera->GetProjectionMatrix(Aspect);
+    const glm::mat4 View = m_Camera->GetViewMatrix();
+    glm::mat4 Proj = m_Camera->GetProjectionMatrix(Aspect);
     // Vulkan clip space has an inverted Y axis compared to the standard
     // projection produced by the renderer-independent camera.
-    Ubo.Proj[1][1] *= -1.0f;
+    Proj[1][1] *= -1.0f;
 
-    UniformBuffer->UploadData(sizeof(Ubo), &Ubo);
+    static const auto StartTime = std::chrono::steady_clock::now();
+    if (m_Meshes.empty())
+    {
+        const float Time = std::chrono::duration<float>(std::chrono::steady_clock::now() - StartTime).count();
+        UniformBufferObject Ubo {
+            glm::rotate(glm::mat4(1.0f), Time * glm::radians(45.0f), glm::vec3(0.0f, 1.0f, 0.0f)),
+            View,
+            Proj,
+        };
+        FallbackUniformBuffers[CurrentSyncIndex]->UploadData(sizeof(Ubo), &Ubo);
+    }
+    else
+    {
+        for (const auto& Mesh : m_Meshes)
+            Mesh->UpdateUniforms(CurrentSyncIndex, View, Proj);
+    }
 
     RecordCommandBuffer(CommandBuffers[CurrentSyncIndex]);
     CurrentFrameIndex++;
@@ -421,21 +432,31 @@ void VulkanContext::RecordCommandBuffer(VulkanRenderCommandBuffer& CB)
         VkRect2D ScissorVP {.offset = {0, 0}, .extent = VPExtent};
         vkCmdSetScissor(CB.GetCommandBuffer(), 0, 1, &ScissorVP);
         
-        VkDeviceSize Offsets[] = {0};
         const VkCommandBuffer Cmd = CB.GetCommandBuffer();
-
-        VkBuffer VertexBufferHandle = m_CurrentMesh ? m_CurrentMesh->GetVertexBuffer() : VertexBuffer->GetBuffer();
-        VkBuffer IndexBufferHandle = m_CurrentMesh ? m_CurrentMesh->GetIndexBuffer() : IndexBuffer->GetBuffer();
-        VkIndexType IndexType = m_CurrentMesh ? m_CurrentMesh->GetIndexType() : VK_INDEX_TYPE_UINT16;
-        uint32_t IndexCount = m_CurrentMesh ? m_CurrentMesh->GetIndexCount() : static_cast<uint32_t>(Indices.size());
-        VkDescriptorSet Set = m_CurrentMesh ? m_CurrentMesh->GetDescriptorSet() : DescriptorSet;
-
-        vkCmdBindVertexBuffers(Cmd, 0, 1, &VertexBufferHandle, Offsets);
-        vkCmdBindIndexBuffer(Cmd, IndexBufferHandle, 0, IndexType);
-        vkCmdBindDescriptorSets(Cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                                ViewportGraphicsPipeline.GetPipelineLayout(), 0, 1, &Set, 0, nullptr);
+        const VkPipelineLayout Layout = ViewportGraphicsPipeline.GetPipelineLayout();
         ViewportGraphicsPipeline.Bind(Cmd);
-        vkCmdDrawIndexed(Cmd, IndexCount, 1, 0, 0, 0);
+
+        const auto DrawMesh = [Cmd, Layout](VkBuffer Vertex, VkBuffer Index, VkIndexType IndexType,
+                                           uint32_t IndexCount, VkDescriptorSet Set)
+        {
+            const VkDeviceSize Offset = 0;
+            vkCmdBindVertexBuffers(Cmd, 0, 1, &Vertex, &Offset);
+            vkCmdBindIndexBuffer(Cmd, Index, 0, IndexType);
+            vkCmdBindDescriptorSets(Cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, Layout, 0, 1, &Set, 0, nullptr);
+            vkCmdDrawIndexed(Cmd, IndexCount, 1, 0, 0, 0);
+        };
+
+        if (m_Meshes.empty())
+        {
+            DrawMesh(VertexBuffer->GetBuffer(), IndexBuffer->GetBuffer(), VK_INDEX_TYPE_UINT16,
+                     static_cast<uint32_t>(Indices.size()), FallbackDescriptorSets[CurrentSyncIndex]);
+        }
+        else
+        {
+            for (const auto& Mesh : m_Meshes)
+                DrawMesh(Mesh->GetVertexBuffer(), Mesh->GetIndexBuffer(), Mesh->GetIndexType(),
+                         Mesh->GetIndexCount(), Mesh->GetDescriptorSet(CurrentSyncIndex));
+        }
         
         vkCmdEndRenderPass(CB.GetCommandBuffer());
     }
@@ -552,17 +573,17 @@ void VulkanContext::RecreateSwapChain()
 
 void VulkanContext::CreateDescriptorPool()
 {
-    static constexpr uint32_t MAX_MESHES = 32;
+    static constexpr uint32_t SetCount = (MAX_MESHES + 1) * MAX_FRAMES_IN_FLIGHT;
 
-    VkDescriptorPoolSize PoolSizes[] = {{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, MAX_MESHES + 1},
-                                         {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, MAX_MESHES + 1}};
+    VkDescriptorPoolSize PoolSizes[] = {{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, SetCount},
+                                         {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, SetCount}};
 
     VkDescriptorPoolCreateInfo PoolInfo {};
     PoolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-    PoolInfo.flags = 0;
+    PoolInfo.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
     PoolInfo.poolSizeCount = 2;
     PoolInfo.pPoolSizes = PoolSizes;
-    PoolInfo.maxSets = MAX_MESHES + 1;
+    PoolInfo.maxSets = SetCount;
 
     auto Result = vkCreateDescriptorPool(GetDevice()->GetLogicalDevice(), &PoolInfo, nullptr, &DescriptorPool);
     JE_CORE_ASSERT(Result == VK_SUCCESS, "Failed to create descriptor pool!")
@@ -570,50 +591,44 @@ void VulkanContext::CreateDescriptorPool()
 
 void VulkanContext::CreateDescriptorSets()
 {
-    std::array<VkDescriptorSetLayout, 1> SetLayouts = {GraphicsPipeline.GetDescriptorSetLayout()};
+    std::array<VkDescriptorSetLayout, MAX_FRAMES_IN_FLIGHT> SetLayouts;
+    SetLayouts.fill(GraphicsPipeline.GetDescriptorSetLayout());
 
     VkDescriptorSetAllocateInfo AllocInfo {};
     AllocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
     AllocInfo.descriptorPool = DescriptorPool;
-    AllocInfo.descriptorSetCount = 1;
+    AllocInfo.descriptorSetCount = MAX_FRAMES_IN_FLIGHT;
     AllocInfo.pSetLayouts = SetLayouts.data();
 
-    auto Result = vkAllocateDescriptorSets(GetDevice()->GetLogicalDevice(), &AllocInfo, &DescriptorSet);
-    JE_CORE_ASSERT(Result == VK_SUCCESS, "Failed to create descriptor set!")
-    JE_CORE_ASSERT(DescriptorSet != VK_NULL_HANDLE, "DescriptorSet is null after allocation!")
-    JE_CORE_ASSERT(GraphicsPipeline.GetDescriptorSetLayout() != VK_NULL_HANDLE, "DescriptorSetLayout is null!")
-
-    VkDescriptorBufferInfo BufferInfo = {
-        .buffer = UniformBuffer->GetBuffer(), .offset = 0, .range = sizeof(UniformBufferObject)};
+    const VkDevice Device = GetDevice()->GetLogicalDevice();
+    const VkResult Result = vkAllocateDescriptorSets(Device, &AllocInfo, FallbackDescriptorSets.data());
+    JE_CORE_ASSERT(Result == VK_SUCCESS, "Failed to allocate fallback descriptor sets!")
 
     VkDescriptorImageInfo ImageInfo {};
     ImageInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
     ImageInfo.imageView = Texture->GetImage()->GetImageView();
     ImageInfo.sampler = Texture->GetSampler();
 
-    std::array<VkWriteDescriptorSet, 2> DescriptorWrites {};
+    for (uint32_t Frame = 0; Frame < MAX_FRAMES_IN_FLIGHT; ++Frame)
+    {
+        VkDescriptorBufferInfo BufferInfo {FallbackUniformBuffers[Frame]->GetBuffer(), 0, sizeof(UniformBufferObject)};
+        VkWriteDescriptorSet Writes[2] {};
+        Writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        Writes[0].dstSet = FallbackDescriptorSets[Frame];
+        Writes[0].dstBinding = 0;
+        Writes[0].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+        Writes[0].descriptorCount = 1;
+        Writes[0].pBufferInfo = &BufferInfo;
 
-    DescriptorWrites[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-    DescriptorWrites[0].dstSet = DescriptorSet;
-    DescriptorWrites[0].dstBinding = 0;
-    DescriptorWrites[0].dstArrayElement = 0;
-    DescriptorWrites[0].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-    DescriptorWrites[0].descriptorCount = 1;
-    DescriptorWrites[0].pBufferInfo = &BufferInfo;
+        Writes[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        Writes[1].dstSet = FallbackDescriptorSets[Frame];
+        Writes[1].dstBinding = 1;
+        Writes[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        Writes[1].descriptorCount = 1;
+        Writes[1].pImageInfo = &ImageInfo;
 
-    DescriptorWrites[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-    DescriptorWrites[1].dstSet = DescriptorSet;
-    DescriptorWrites[1].dstBinding = 1;
-    DescriptorWrites[1].dstArrayElement = 0;
-    DescriptorWrites[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    DescriptorWrites[1].descriptorCount = 1;
-    DescriptorWrites[1].pImageInfo = &ImageInfo;
-
-    vkUpdateDescriptorSets(GetDevice()->GetLogicalDevice(),
-                         static_cast<uint32_t>(DescriptorWrites.size()),
-                       DescriptorWrites.data(),
-                       0,
-                       nullptr);
+        vkUpdateDescriptorSets(Device, 2, Writes, 0, nullptr);
+    }
 }
 void VulkanContext::CreateDepthResources()
 {
@@ -720,21 +735,37 @@ VkExtent2D VulkanContext::GetViewportSize() const
 {
     return m_ViewportRT ? m_ViewportRT->GetExtent() : VkExtent2D {0, 0};
 }
+
 bool VulkanContext::LoadMeshFromFile(const std::filesystem::path& Path)
 {
+    if (m_Meshes.size() >= MAX_MESHES)
+    {
+        JE_CORE_WARN("Cannot load mesh '{0}': scene limit of {1} meshes reached", Path.string(), MAX_MESHES);
+        return false;
+    }
+
     auto Data = GLTFMeshLoader::Load(Path);
     if (!Data)
         return false;
 
-    const VkDevice Device = GetDevice()->GetLogicalDevice();
-    vkDeviceWaitIdle(Device);
+    if (!m_Meshes.empty())
+    Data->Transform = glm::rotate(glm::mat4(1.0f), glm::radians(90.0f), glm::vec3(0, 1, 0)) * Data->Transform;
 
-    m_CurrentMesh = std::make_unique<VulkanMesh>(*this, *Data,
-                                                 DescriptorPool,
-                                                 GraphicsPipeline.GetDescriptorSetLayout(),
-                                                 UniformBuffer->GetBuffer(),
-                                                 sizeof(Ubo));
-    m_CurrentModelMatrix = Data->Transform;
+    auto Mesh = std::make_unique<VulkanMesh>(*this, *Data, DescriptorPool,
+                                             GraphicsPipeline.GetDescriptorSetLayout(), MAX_FRAMES_IN_FLIGHT);
+    if (!Mesh->IsValid())
+        return false;
+
+    m_Meshes.push_back(std::move(Mesh));
     return true;
+}
+
+void VulkanContext::ClearMeshes()
+{
+    if (m_Meshes.empty())
+        return;
+
+    WaitIdle();
+    m_Meshes.clear();
 }
 } // namespace JuicyEngine

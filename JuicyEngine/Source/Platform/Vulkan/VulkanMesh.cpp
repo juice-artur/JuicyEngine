@@ -1,8 +1,5 @@
 ﻿#include "VulkanMesh.h"
 
-#include "VulkanMesh.h"
-
-#include "Platform/Vulkan/VulkanBuffer.h"
 #include "Platform/Vulkan/VulkanContext.h"
 #include "Core/Assert.h"
 
@@ -12,9 +9,9 @@ VulkanMesh::VulkanMesh(VulkanContext& Context,
                        const Mesh& Data,
                        VkDescriptorPool Pool,
                        VkDescriptorSetLayout Layout,
-                       VkBuffer UniformBuffer,
-                       VkDeviceSize UniformBufferSize)
-    : m_Context(Context), m_Pool(Pool), m_IndexCount(static_cast<uint32_t>(Data.Indices.size()))
+                       uint32_t FrameCount)
+    : m_Context(Context), m_Pool(Pool), m_IndexCount(static_cast<uint32_t>(Data.Indices.size())),
+      m_Model(Data.Transform)
 {
     const VkDevice Device = m_Context.GetDevice()->GetLogicalDevice();
 
@@ -37,42 +34,63 @@ VulkanMesh::VulkanMesh(VulkanContext& Context,
         m_Texture = std::make_unique<VulkanTexture2D>(m_Context, WhitePixel, 1, 1);
     }
 
+    m_UniformBuffers.reserve(FrameCount);
+    for (uint32_t Frame = 0; Frame < FrameCount; ++Frame)
+        m_UniformBuffers.push_back(std::make_unique<VulkanUniformBuffer>(m_Context, sizeof(UniformBufferObject)));
+
+    const std::vector<VkDescriptorSetLayout> Layouts(FrameCount, Layout);
+    m_DescriptorSets.resize(FrameCount);
     VkDescriptorSetAllocateInfo AllocateInfo {};
     AllocateInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
     AllocateInfo.descriptorPool = m_Pool;
-    AllocateInfo.descriptorSetCount = 1;
-    AllocateInfo.pSetLayouts = &Layout;
+    AllocateInfo.descriptorSetCount = FrameCount;
+    AllocateInfo.pSetLayouts = Layouts.data();
 
-    VkResult Result = vkAllocateDescriptorSets(Device, &AllocateInfo, &m_DescriptorSet);
-    JE_CORE_ASSERT(Result == VK_SUCCESS, "Failed to allocate mesh descriptor set!")
+    const VkResult Result = vkAllocateDescriptorSets(Device, &AllocateInfo, m_DescriptorSets.data());
+    if (Result != VK_SUCCESS)
+    {
+        JE_CORE_ERROR("Failed to allocate descriptor sets for mesh '{0}' (code={1})", Data.Name, static_cast<int>(Result));
+        m_DescriptorSets.clear();
+        return;
+    }
 
-    VkDescriptorBufferInfo BufferInfo {UniformBuffer, 0, UniformBufferSize};
     VkDescriptorImageInfo ImageInfo {};
     ImageInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
     ImageInfo.imageView = m_Texture->GetImage()->GetImageView();
     ImageInfo.sampler = m_Texture->GetSampler();
 
-    VkWriteDescriptorSet Writes[2] {};
-    Writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-    Writes[0].dstSet = m_DescriptorSet;
-    Writes[0].dstBinding = 0;
-    Writes[0].descriptorCount = 1;
-    Writes[0].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-    Writes[0].pBufferInfo = &BufferInfo;
+    for (uint32_t Frame = 0; Frame < FrameCount; ++Frame)
+    {
+        VkDescriptorBufferInfo BufferInfo {m_UniformBuffers[Frame]->GetBuffer(), 0, sizeof(UniformBufferObject)};
+        VkWriteDescriptorSet Writes[2] {};
+        Writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        Writes[0].dstSet = m_DescriptorSets[Frame];
+        Writes[0].dstBinding = 0;
+        Writes[0].descriptorCount = 1;
+        Writes[0].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+        Writes[0].pBufferInfo = &BufferInfo;
 
-    Writes[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-    Writes[1].dstSet = m_DescriptorSet;
-    Writes[1].dstBinding = 1;
-    Writes[1].descriptorCount = 1;
-    Writes[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    Writes[1].pImageInfo = &ImageInfo;
+        Writes[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        Writes[1].dstSet = m_DescriptorSets[Frame];
+        Writes[1].dstBinding = 1;
+        Writes[1].descriptorCount = 1;
+        Writes[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        Writes[1].pImageInfo = &ImageInfo;
 
-    vkUpdateDescriptorSets(Device, 2, Writes, 0, nullptr);
+        vkUpdateDescriptorSets(Device, 2, Writes, 0, nullptr);
+    }
+}
+
+void VulkanMesh::UpdateUniforms(uint32_t FrameIndex, const glm::mat4& View, const glm::mat4& Proj)
+{
+    UniformBufferObject Ubo {m_Model, View, Proj};
+    m_UniformBuffers[FrameIndex]->UploadData(sizeof(Ubo), &Ubo);
 }
 
 VulkanMesh::~VulkanMesh()
 {
-    if (m_DescriptorSet != VK_NULL_HANDLE && m_Pool != VK_NULL_HANDLE)
-        vkFreeDescriptorSets(m_Context.GetDevice()->GetLogicalDevice(), m_Pool, 1, &m_DescriptorSet);
+    if (!m_DescriptorSets.empty())
+        vkFreeDescriptorSets(m_Context.GetDevice()->GetLogicalDevice(), m_Pool,
+                             static_cast<uint32_t>(m_DescriptorSets.size()), m_DescriptorSets.data());
 }
 } // namespace JuicyEngine

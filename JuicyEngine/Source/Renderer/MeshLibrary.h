@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <filesystem>
 
 namespace JuicyEngine
@@ -13,7 +14,10 @@ class MeshLibrary
 public:
     virtual ~MeshLibrary() = default;
 
+    // Append the mesh to the active scene.
     virtual bool LoadFromFile(const std::filesystem::path& Path) = 0;
+    virtual void ClearMeshes() = 0;
+    virtual std::size_t GetMeshCount() const = 0;
 };
 
 } // namespace JuicyEngine

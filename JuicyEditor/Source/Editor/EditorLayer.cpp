@@ -15,19 +15,27 @@
 
 #include <filesystem>
 #include <iterator>
+#include <mutex>
+#include <vector>
     
 namespace JuicyEngine
 {
 
 namespace
 {
-std::filesystem::path g_PendingMeshPath;
-std::string g_MeshStatus = "No mesh loaded";
+std::mutex g_PendingMeshPathsMutex;
+std::vector<std::filesystem::path> g_PendingMeshPaths;
+std::string g_MeshStatus = "No meshes loaded";
 
-void SDLCALL OnMeshFileSelected(void*, const char* const* Files, int)
+void SDLCALL OnMeshFilesSelected(void*, const char* const* Files, int)
 {
-    if (Files && Files[0])
-        g_PendingMeshPath = Files[0]; 
+    if (!Files)
+        return;
+
+    // SDL may call this on another thread. Import on the render thread.
+    const std::lock_guard Lock(g_PendingMeshPathsMutex);
+    for (const char* const* File = Files; *File; ++File)
+        g_PendingMeshPaths.emplace_back(*File);
 }
 }
 
@@ -93,25 +101,49 @@ void EditorLayer::OnUpdate()
         first_frame = false;
     }
 
+    std::vector<std::filesystem::path> PendingPaths;
+    {
+        const std::lock_guard Lock(g_PendingMeshPathsMutex);
+        PendingPaths.swap(g_PendingMeshPaths);
+    }
+
+    if (!PendingPaths.empty())
+    {
+        std::size_t Loaded = 0;
+        for (const auto& Path : PendingPaths)
+        {
+            if (m_MeshLibrary.LoadFromFile(Path))
+                ++Loaded;
+        }
+        g_MeshStatus = "Loaded " + std::to_string(Loaded) + "/" + std::to_string(PendingPaths.size()) +
+                       " (total " + std::to_string(m_MeshLibrary.GetMeshCount()) + ")";
+    }
+
     if (ImGui::BeginMenuBar())
     {
         if (ImGui::BeginMenu("File"))
         {
-            if (ImGui::MenuItem("Open Mesh..."))
+            if (ImGui::MenuItem("Open Meshes..."))
             {
                 static const SDL_DialogFileFilter Filters[] = {
                     {"glTF / GLB", "gltf;glb"},
                     {"All files", "*"},
                 };
-                SDL_ShowOpenFileDialog(OnMeshFileSelected,
+                SDL_ShowOpenFileDialog(OnMeshFilesSelected,
                                        nullptr,
                                        m_Window.GetSDLWindow(),
                                        Filters,
                                        static_cast<int>(std::size(Filters)),
                                        nullptr,
-                                       false);
+                                       true);
             }
-            
+
+            if (ImGui::MenuItem("Clear Scene", nullptr, false, m_MeshLibrary.GetMeshCount() > 0))
+            {
+                m_MeshLibrary.ClearMeshes();
+                g_MeshStatus = "No meshes loaded";
+            }
+
             if (ImGui::MenuItem("Exit"))
             {
                 m_Application.Close();
@@ -120,18 +152,6 @@ void EditorLayer::OnUpdate()
         }
         ImGui::EndMenuBar();
     }
-    if (!g_PendingMeshPath.empty())
-    {
-        const auto Path = std::move(g_PendingMeshPath);
-        g_PendingMeshPath.clear();
-
-        g_MeshStatus = m_MeshLibrary.LoadFromFile(Path) ?
-                           ("Loaded: " + Path.filename().string()) :
-                           ("Failed: " + Path.filename().string());
-    }
-
-    
-
     ImGui::Begin("FPS");
     ImGui::Text("FPS: %.1f", ImGui::GetIO().Framerate);
     ImGui::Text("Frame time: %.3f ms", 1000.0f / ImGui::GetIO().Framerate);
