@@ -11,5 +11,6 @@ struct PipelineCreateInfo
     std::vector<VkPipelineShaderStageCreateInfo> VulkanShaderModules;
     uint32_t ColorAttachmentCount = 1;
     std::vector<VkPushConstantRange> PushConstantRanges;
+    VkDescriptorSetLayout DescriptorSetLayout = VK_NULL_HANDLE;
 };
 } // namespace JuicyEngine
