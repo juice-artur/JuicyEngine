@@ -57,6 +57,8 @@ public:
     virtual bool LoadFromFile(const std::filesystem::path& Path) override;
     void ClearMeshes() override;
     std::size_t GetMeshCount() const override { return m_Meshes.size(); }
+    virtual glm::mat4 GetMeshTransform(std::size_t Index) const override;
+    virtual void SetMeshTransform(std::size_t Index, const glm::mat4& Transform) override;
 
     std::string GetMeshName(std::size_t Index) const
     {

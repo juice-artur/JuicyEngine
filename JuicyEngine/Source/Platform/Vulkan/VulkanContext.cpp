@@ -915,4 +915,16 @@ void VulkanContext::DestroySceneDescriptorSetLayout()
     }
 }
 
+glm::mat4 VulkanContext::GetMeshTransform(std::size_t Index) const
+{
+    return m_Meshes.at(Index)->GetTransform();
+}
+
+void VulkanContext::SetMeshTransform(
+    std::size_t Index,
+    const glm::mat4& Transform)
+{
+    m_Meshes.at(Index)->SetTransform(Transform);
+}
+
 } // namespace JuicyEngine
