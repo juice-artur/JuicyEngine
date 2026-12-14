@@ -18,6 +18,7 @@ public:
     virtual bool LoadFromFile(const std::filesystem::path& Path) = 0;
     virtual void ClearMeshes() = 0;
     virtual std::size_t GetMeshCount() const = 0;
+    virtual std::string GetMeshName(std::size_t Index) const = 0;
 };
 
 } // namespace JuicyEngine

@@ -23,6 +23,7 @@ public:
     virtual void Resize(uint32_t Width, uint32_t Height) = 0;
     virtual ViewportSize GetSize() const = 0;
     virtual uint64_t GetTextureID() const = 0;
+    virtual int32_t PickObject(int32_t X, int32_t Y) = 0;
 };
 
 } // namespace JuicyEngine

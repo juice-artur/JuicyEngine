@@ -22,6 +22,9 @@ public:
     void OnEvent(Event& event) override;
 
 private:
+    void AddLog(std::string Message);
+
+private:
     Window& m_Window;
     Application& m_Application;
     Viewport& m_Viewport;
@@ -31,5 +34,8 @@ private:
     float m_FrameTime = 0.0f;
     bool first_frame = true;
     bool m_ViewportHovered = false;
+    int32_t m_SelectedMeshIndex = -1;
+
+    std::vector<std::string> m_ConsoleLog;
 };
 } // namespace JuicyEngine

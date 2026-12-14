@@ -19,6 +19,9 @@
 #include "Renderer/Viewport.h"
 #include "vulkan/vulkan.h"
 #include <filesystem>
+#include <cstdint>
+#include <string>
+#include "VulkanMesh.h"
 
 
 namespace JuicyEngine
@@ -28,7 +31,6 @@ class VulkanUniformBuffer;
 class VulkanIndexBuffer;
 class VulkanVertexBuffer;
 class IndexBuffer;
-class VulkanMesh;
 class VertexBuffer;
 
 class VulkanContext : public GraphicsContext, public Viewport, public MeshLibrary
@@ -43,15 +45,26 @@ public:
     virtual void WaitIdle() override;
     virtual void PrepareShutdown() override;
 
+    VkDescriptorSetLayout GetSceneDescriptorSetLayout() const { return m_SceneDescriptorSetLayout; }
+
     // Viewport
     virtual void Resize(uint32_t Width, uint32_t Height) override;
     virtual ViewportSize GetSize() const override;
     virtual uint64_t GetTextureID() const override;
+    int32_t PickObject(int32_t X, int32_t Y);
 
     // MeshLibrary
     virtual bool LoadFromFile(const std::filesystem::path& Path) override;
     void ClearMeshes() override;
     std::size_t GetMeshCount() const override { return m_Meshes.size(); }
+
+    std::string GetMeshName(std::size_t Index) const
+    {
+        if (Index >= m_Meshes.size())
+            return {};
+
+        return m_Meshes[Index]->GetName();
+    }
 
     void SetCamera(const Camera& Camera);
 
@@ -85,6 +98,10 @@ private:
     void CreateGraphicsPipeline();
     void CreateViewportGraphicsPipeline();
 
+    void CreateSceneDescriptorSetLayout();
+    void DestroySceneDescriptorSetLayout();
+
+
     void CreateImGuiRenderPass();
     void CreateImGuiFramebuffers();
     void DestroyImGuiFramebuffers();
@@ -112,6 +129,7 @@ private:
     std::vector<VulkanRenderCommandBuffer> CommandBuffers;
 
     std::unique_ptr<VulkanImage> DepthImage;
+    std::unique_ptr<VulkanImage> ObjectIDImage;
 
     static constexpr uint32_t MAX_FRAMES_IN_FLIGHT = 2;
     static constexpr std::size_t MAX_MESHES = 32;
@@ -151,5 +169,7 @@ private:
     std::vector<std::unique_ptr<VulkanMesh>> m_Meshes;
 
     const Camera* m_Camera = nullptr;
+
+    VkDescriptorSetLayout m_SceneDescriptorSetLayout = VK_NULL_HANDLE;
 };
 } // namespace JuicyEngine

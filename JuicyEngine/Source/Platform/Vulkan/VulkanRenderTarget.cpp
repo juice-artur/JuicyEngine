@@ -11,7 +11,10 @@ namespace JuicyEngine
 {
 
 VulkanRenderTarget::VulkanRenderTarget(VulkanContext& Context, const CreateInfo& Info)
-    : m_Context(Context), Width(Info.Width), Height(Info.Height), ColorFormat(Info.ColorFormat), DepthFormat(Info.DepthFormat),
+    : m_Context(Context), Width(Info.Width), Height(Info.Height), 
+    ColorFormat(Info.ColorFormat),
+    ObjectIDFormat(Info.ObjectIDFormat), 
+    DepthFormat(Info.DepthFormat),
     ImGuiLayout(Info.ImGuiLayout), ShadowSampler(Info.ShadowSampler),
     DepthFinalLayout(Info.DepthFinalLayout)
 {
@@ -27,6 +30,18 @@ VulkanRenderTarget::VulkanRenderTarget(VulkanContext& Context, const CreateInfo&
         ColorImage->TransitionLayoutImmediate(VK_IMAGE_LAYOUT_UNDEFINED, Info.ImGuiLayout);
     }
 
+     if (ObjectIDFormat != VK_FORMAT_UNDEFINED)
+     {
+        ObjectIDImage = std::make_unique<VulkanImage>(m_Context,
+                                                        Width,
+                                                        Height,
+                                                        ObjectIDFormat,
+                                                        VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | 
+                                                        VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
+
+        ObjectIDImage->TransitionLayoutImmediate(VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL);
+     }
+
     if (DepthFormat != VK_FORMAT_UNDEFINED)
     {
         VkImageUsageFlags DepthUsage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | Info.ExtraDepthUsage;
@@ -41,6 +56,8 @@ VulkanRenderTarget::VulkanRenderTarget(VulkanContext& Context, const CreateInfo&
     std::vector<VkImageView> Attachments;
     if (ColorImage)
         Attachments.push_back(ColorImage->GetImageView());
+    if (ObjectIDImage)
+        Attachments.push_back(ObjectIDImage->GetImageView());
     if (DepthImage)
         Attachments.push_back(DepthImage->GetImageView());
 
@@ -59,12 +76,17 @@ VulkanRenderTarget::~VulkanRenderTarget()
 }
 
 VulkanRenderTarget::VulkanRenderTarget(VulkanRenderTarget&& Other) noexcept
-    : m_Context(Other.m_Context), Width(Other.Width), Height(Other.Height), ColorFormat(Other.ColorFormat), DepthFormat(Other.DepthFormat),
-      ImGuiLayout(Other.ImGuiLayout), ShadowSampler(Other.ShadowSampler), DepthFinalLayout(Other.DepthFinalLayout),
-      RenderPass(Other.RenderPass),
-      ColorImage(std::move(Other.ColorImage)), DepthImage(std::move(Other.DepthImage)),
-      Framebuffer(std::move(Other.Framebuffer)), Sampler(Other.Sampler), DescriptorSet(Other.DescriptorSet),
-      HasImGuiDescriptor(Other.HasImGuiDescriptor)
+    : m_Context(Other.m_Context), Width(Other.Width), Height(Other.Height), 
+    ColorFormat(Other.ColorFormat),
+    ObjectIDFormat(Other.ObjectIDFormat), 
+    DepthFormat(Other.DepthFormat),
+    ImGuiLayout(Other.ImGuiLayout), ShadowSampler(Other.ShadowSampler), DepthFinalLayout(Other.DepthFinalLayout),
+    RenderPass(Other.RenderPass),
+    ColorImage(std::move(Other.ColorImage)),
+    ObjectIDImage(std::move(Other.ObjectIDImage)), 
+    DepthImage(std::move(Other.DepthImage)),
+    Framebuffer(std::move(Other.Framebuffer)), Sampler(Other.Sampler), DescriptorSet(Other.DescriptorSet),
+    HasImGuiDescriptor(Other.HasImGuiDescriptor)
 {
     Other.RenderPass = VK_NULL_HANDLE;
     Other.Sampler = VK_NULL_HANDLE;
@@ -81,11 +103,13 @@ VulkanRenderTarget& VulkanRenderTarget::operator=(VulkanRenderTarget&& Other) no
         Width = Other.Width;
         Height = Other.Height;
         ColorFormat = Other.ColorFormat;
+        ObjectIDFormat = Other.ObjectIDFormat;
         DepthFormat = Other.DepthFormat;
         ImGuiLayout = Other.ImGuiLayout;
         ShadowSampler = Other.ShadowSampler;
         RenderPass = Other.RenderPass;
         ColorImage = std::move(Other.ColorImage);
+        ObjectIDImage = std::move(Other.ObjectIDImage);
         DepthImage = std::move(Other.DepthImage);
         Framebuffer = std::move(Other.Framebuffer);
         Sampler = Other.Sampler;
@@ -188,6 +212,25 @@ void VulkanRenderTarget::CreateRenderPass()
         ColorRefs.push_back(ColorRef);
     }
 
+     if (ObjectIDFormat != VK_FORMAT_UNDEFINED)
+     {
+        VkAttachmentDescription ObjectIDAttachment {};
+        ObjectIDAttachment.format = ObjectIDFormat;
+        ObjectIDAttachment.samples = VK_SAMPLE_COUNT_1_BIT;
+        ObjectIDAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+        ObjectIDAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        ObjectIDAttachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+        ObjectIDAttachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+        ObjectIDAttachment.initialLayout = VK_IMAGE_LAYOUT_GENERAL;
+        ObjectIDAttachment.finalLayout = VK_IMAGE_LAYOUT_GENERAL;
+        Attachments.push_back(ObjectIDAttachment);
+ 
+        VkAttachmentReference ObjectIDRef {};
+        ObjectIDRef.attachment = static_cast<uint32_t>(Attachments.size()) - 1;
+        ObjectIDRef.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        ColorRefs.push_back(ObjectIDRef);
+     }
+
     if (DepthFormat != VK_FORMAT_UNDEFINED)
     {
         VkAttachmentDescription DepthAttachment {};
@@ -216,7 +259,7 @@ void VulkanRenderTarget::CreateRenderPass()
     Dependency.srcSubpass = VK_SUBPASS_EXTERNAL;
     Dependency.dstSubpass = 0;
     Dependency.srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
-    Dependency.srcAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+    Dependency.srcAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
     Dependency.dstStageMask =
         VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
     Dependency.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
@@ -282,6 +325,7 @@ void VulkanRenderTarget::Destroy()
 
     Framebuffer.reset();
     ColorImage.reset();
+    ObjectIDImage.reset();
     DepthImage.reset();
 
     if (Sampler != VK_NULL_HANDLE)

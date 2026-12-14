@@ -10,3 +10,6 @@ build/
 
 # Rider files and folder
 .idea/
+
+# compilled shaders
+*.spv

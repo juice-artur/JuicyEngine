@@ -10,6 +10,9 @@ namespace JuicyEngine
 {
 void VulkanPipeline::Create(const PipelineCreateInfo& Info)
 {
+    JE_CORE_ASSERT(Info.DescriptorSetLayout != VK_NULL_HANDLE, "Pipeline requires a descriptor set layout!");
+    DescriptorSetLayout = Info.DescriptorSetLayout;
+
     VkVertexInputBindingDescription BindingDescriptions = {
         .binding = 0,
         .stride = sizeof(Vertex),
@@ -75,17 +78,21 @@ void VulkanPipeline::Create(const PipelineCreateInfo& Info)
     DepthStencil.depthBoundsTestEnable = VK_FALSE;
     DepthStencil.stencilTestEnable = VK_FALSE;
 
-    VkPipelineColorBlendAttachmentState ColorBlendAttachment {};
-    ColorBlendAttachment.colorWriteMask =
-        VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
-    ColorBlendAttachment.blendEnable = VK_FALSE;
+    std::vector<VkPipelineColorBlendAttachmentState> ColorBlendAttachments(Info.ColorAttachmentCount);
+    for (auto& Attachment : ColorBlendAttachments)
+    {
+        Attachment = {};
+        Attachment.colorWriteMask =
+            VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+        Attachment.blendEnable = VK_FALSE;
+    }
 
     VkPipelineColorBlendStateCreateInfo ColorBlending {};
     ColorBlending.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
     ColorBlending.logicOpEnable = VK_FALSE;
     ColorBlending.logicOp = VK_LOGIC_OP_COPY;
-    ColorBlending.attachmentCount = 1;
-    ColorBlending.pAttachments = &ColorBlendAttachment;
+    ColorBlending.attachmentCount = static_cast<uint32_t>(ColorBlendAttachments.size());
+    ColorBlending.pAttachments = ColorBlendAttachments.data();
     ColorBlending.blendConstants[0] = 0.0f;
     ColorBlending.blendConstants[1] = 0.0f;
     ColorBlending.blendConstants[2] = 0.0f;
@@ -98,36 +105,15 @@ void VulkanPipeline::Create(const PipelineCreateInfo& Info)
     DynamicState.dynamicStateCount = static_cast<uint32_t>(DynamicStates.size());
     DynamicState.pDynamicStates = DynamicStates.data();
 
-    VkDescriptorSetLayoutBinding UboLayoutBinding {};
-    UboLayoutBinding.binding = 0;
-    UboLayoutBinding.descriptorCount = 1;
-    UboLayoutBinding.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-    UboLayoutBinding.pImmutableSamplers = nullptr;
-    UboLayoutBinding.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
 
-    VkDescriptorSetLayoutBinding SamplerLayoutBinding {};
-    SamplerLayoutBinding.binding = 1;
-    SamplerLayoutBinding.descriptorCount = 1;
-    SamplerLayoutBinding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    SamplerLayoutBinding.pImmutableSamplers = nullptr;
-    SamplerLayoutBinding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
 
-    std::array<VkDescriptorSetLayoutBinding, 2> Bindings = {UboLayoutBinding, SamplerLayoutBinding};
-
-    VkDescriptorSetLayoutCreateInfo LayoutInfo {};
-    LayoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-    LayoutInfo.bindingCount = static_cast<uint32_t>(Bindings.size());
-    LayoutInfo.pBindings = Bindings.data();
-
-    auto CreateDescriptorResult = vkCreateDescriptorSetLayout(
-        m_Context.GetDevice()->GetLogicalDevice(), &LayoutInfo, nullptr, &DescriptorSetLayout);
-    JE_CORE_ASSERT(CreateDescriptorResult == VK_SUCCESS, "Failed to create descriptor set layout!")
 
     VkPipelineLayoutCreateInfo PipelineLayoutInfo {};
     PipelineLayoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
     PipelineLayoutInfo.setLayoutCount = 1;
     PipelineLayoutInfo.pSetLayouts = &DescriptorSetLayout;
-    PipelineLayoutInfo.pushConstantRangeCount = 0;
+    PipelineLayoutInfo.pushConstantRangeCount = static_cast<uint32_t>(Info.PushConstantRanges.size());
+    PipelineLayoutInfo.pPushConstantRanges = Info.PushConstantRanges.data();
 
     auto PipelineLayoutResult =
         vkCreatePipelineLayout(m_Context.GetDevice()->GetLogicalDevice(), &PipelineLayoutInfo, nullptr, &PipelineLayout);
@@ -159,9 +145,13 @@ void VulkanPipeline::Create(const PipelineCreateInfo& Info)
 
 void VulkanPipeline::Shutdown()
 {
-    vkDestroyPipeline(m_Context.GetDevice()->GetLogicalDevice(), Pipeline, nullptr);
-    vkDestroyPipelineLayout(m_Context.GetDevice()->GetLogicalDevice(), PipelineLayout, nullptr);
-    vkDestroyDescriptorSetLayout(m_Context.GetDevice()->GetLogicalDevice(), DescriptorSetLayout, nullptr);
+    const VkDevice Device = m_Context.GetDevice()->GetLogicalDevice();
+    vkDestroyPipeline(Device, Pipeline, nullptr);
+    vkDestroyPipelineLayout(Device, PipelineLayout, nullptr);
+
+    Pipeline = VK_NULL_HANDLE;
+    PipelineLayout = VK_NULL_HANDLE;
+    DescriptorSetLayout = VK_NULL_HANDLE; // borrowed, not owned
 }
 
 void VulkanPipeline::Bind(VkCommandBuffer CommandBuffer)

@@ -141,6 +141,7 @@ void EditorLayer::OnUpdate()
             if (ImGui::MenuItem("Clear Scene", nullptr, false, m_MeshLibrary.GetMeshCount() > 0))
             {
                 m_MeshLibrary.ClearMeshes();
+                m_SelectedMeshIndex = -1;
                 g_MeshStatus = "No meshes loaded";
             }
 
@@ -175,6 +176,48 @@ void EditorLayer::OnUpdate()
 
         const ImTextureID texture_id = static_cast<ImTextureID>(m_Viewport.GetTextureID());
         ImGui::Image(texture_id, viewport_panel_size);
+
+        const ImVec2 ImageMin = ImGui::GetItemRectMin();
+        const ImVec2 ImageMax = ImGui::GetItemRectMax();
+        const ImVec2 ImageSize(ImageMax.x - ImageMin.x, ImageMax.y - ImageMin.y);
+
+        if (ImGui::IsItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
+            ImageSize.x > 0.0f && ImageSize.y > 0.0f)
+        {
+            const ViewportSize VP = m_Viewport.GetSize();
+            if (VP.Width > 0 && VP.Height > 0)
+            {
+                const ImVec2 Mouse = ImGui::GetMousePos();
+                const float U = (Mouse.x - ImageMin.x) / ImageSize.x;
+                const float V = (Mouse.y - ImageMin.y) / ImageSize.y;
+
+                const int32_t PixelX = std::clamp(
+                    static_cast<int32_t>(U * static_cast<float>(VP.Width)), 0,
+                    static_cast<int32_t>(VP.Width) - 1);
+                const int32_t PixelY = std::clamp(
+                    static_cast<int32_t>(V * static_cast<float>(VP.Height)), 0,
+                    static_cast<int32_t>(VP.Height) - 1);
+
+                const int32_t Picked = m_Viewport.PickObject(PixelX, PixelY);
+
+                if (Picked != m_SelectedMeshIndex)
+                {
+                    m_SelectedMeshIndex = Picked;
+                
+                    if (m_SelectedMeshIndex >= 0 &&
+                        static_cast<std::size_t>(m_SelectedMeshIndex) < m_MeshLibrary.GetMeshCount())
+                    {
+                        const std::string Name =
+                            m_MeshLibrary.GetMeshName(static_cast<std::size_t>(m_SelectedMeshIndex));
+                        AddLog("Selected: " + Name + " (#" + std::to_string(m_SelectedMeshIndex) + ")");
+                    }
+                    else
+                    {
+                        AddLog("Selected: none");
+                    }
+                }
+            }
+        }
     }
     ImGui::End();
 
@@ -183,7 +226,10 @@ void EditorLayer::OnUpdate()
     ImGui::End();
 
     ImGui::Begin("Console");
-    ImGui::TextUnformatted("Console output will appear here.");
+    for (const auto& Line : m_ConsoleLog)
+        ImGui::TextUnformatted(Line.c_str());
+    if (ImGui::GetScrollY() >= ImGui::GetScrollMaxY())
+        ImGui::SetScrollHereY(1.0f);
     ImGui::End();
 
     ImGui::End();
@@ -200,5 +246,13 @@ void EditorLayer::OnEvent(Event& event)
         m_Camera.Zoom(e.GetYOffset());
         return true; 
     });
+}
+
+void EditorLayer::AddLog(std::string Message)
+{
+    JE_CORE_INFO("{}", Message);                
+    m_ConsoleLog.push_back(std::move(Message));
+    if (m_ConsoleLog.size() > 200)
+        m_ConsoleLog.erase(m_ConsoleLog.begin());
 }
 }
