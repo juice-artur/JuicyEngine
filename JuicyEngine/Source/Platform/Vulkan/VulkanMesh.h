@@ -29,6 +29,12 @@ public:
     VkDescriptorSet GetDescriptorSet(uint32_t FrameIndex) const { return m_DescriptorSets[FrameIndex]; }
     void UpdateUniforms(uint32_t FrameIndex, const glm::mat4& View, const glm::mat4& Proj);
 
+    const glm::mat4& GetTransform() const { return m_Model; }
+    void SetTransform(const glm::mat4& Transform)
+    {
+        m_Model = Transform;
+    }
+    
     VulkanMesh(const VulkanMesh&) = delete;
     VulkanMesh& operator=(const VulkanMesh&) = delete;
 

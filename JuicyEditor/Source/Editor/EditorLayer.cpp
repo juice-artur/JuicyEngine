@@ -17,6 +17,8 @@
 #include <iterator>
 #include <mutex>
 #include <vector>
+#include <ImGuizmo.h>
+#include <glm/gtc/type_ptr.hpp>
     
 namespace JuicyEngine
 {
@@ -181,7 +183,42 @@ void EditorLayer::OnUpdate()
         const ImVec2 ImageMax = ImGui::GetItemRectMax();
         const ImVec2 ImageSize(ImageMax.x - ImageMin.x, ImageMax.y - ImageMin.y);
 
-        if (ImGui::IsItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
+        const bool ImageHovered = ImGui::IsItemHovered();
+
+        if (m_SelectedMeshIndex >= 0 &&
+            static_cast<std::size_t>(m_SelectedMeshIndex) <
+                m_MeshLibrary.GetMeshCount())
+        {
+            const auto Index = static_cast<std::size_t>(m_SelectedMeshIndex);
+        
+            ImGuizmo::SetDrawlist();
+            ImGuizmo::SetOrthographic(false);
+            ImGuizmo::SetRect(
+                ImageMin.x, ImageMin.y,
+                ImageSize.x, ImageSize.y
+            );
+        
+            const glm::mat4 View = m_Camera.GetViewMatrix();
+            const glm::mat4 Projection =
+                m_Camera.GetProjectionMatrix(ImageSize.x / ImageSize.y);
+        
+            glm::mat4 Transform = m_MeshLibrary.GetMeshTransform(Index);
+        
+            if (ImGuizmo::Manipulate(
+                    glm::value_ptr(View),
+                    glm::value_ptr(Projection),
+                    ImGuizmo::TRANSLATE,
+                    ImGuizmo::WORLD,
+                    glm::value_ptr(Transform)))
+            {
+                m_MeshLibrary.SetMeshTransform(Index, Transform);
+            }
+        }
+
+        if (ImageHovered &&
+            ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
+            !ImGuizmo::IsOver() &&
+            !ImGuizmo::IsUsing() &&
             ImageSize.x > 0.0f && ImageSize.y > 0.0f)
         {
             const ViewportSize VP = m_Viewport.GetSize();

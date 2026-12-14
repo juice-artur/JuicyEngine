@@ -4,6 +4,7 @@
 #include "ImGui/ImGuiBackend.h"
 
 #include <imgui.h>
+#include <ImGuizmo.h>
 
 namespace JuicyEngine
 {
@@ -42,6 +43,7 @@ void ImGuiLayer::OnBeginFrame()
 {
     m_Backend->NewFrame();
     ImGui::NewFrame();
+    ImGuizmo::BeginFrame();
 }
 
 void ImGuiLayer::OnEndFrame()

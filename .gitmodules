@@ -15,3 +15,6 @@
 	path = JuicyEngine/vendor/tinygltf
 	url = https://github.com/juice-artur/tinygltf.git
 	update = none
+[submodule "JuicyEngine/vendor/ImGuizmo"]
+	path = JuicyEngine/vendor/ImGuizmo
+	url = https://github.com/juice-artur/ImGuizmo.git
