@@ -17,6 +17,10 @@ public:
                const Mesh& Data,
                VkDescriptorPool Pool,
                VkDescriptorSetLayout Layout,
+                uint32_t FrameCount);
+    VulkanMesh(const VulkanMesh& Source,
+               VkDescriptorPool Pool,
+               VkDescriptorSetLayout Layout,
                uint32_t FrameCount);
     ~VulkanMesh();
 
@@ -39,10 +43,13 @@ public:
     VulkanMesh& operator=(const VulkanMesh&) = delete;
 
 private:
+    void CreateInstanceResources(VkDescriptorSetLayout Layout, uint32_t FrameCount);
+
+private:
     VulkanContext& m_Context;
-    std::unique_ptr<VulkanVertexBuffer> m_VertexBuffer;
-    std::unique_ptr<VulkanIndexBuffer> m_IndexBuffer;
-    std::unique_ptr<VulkanTexture2D> m_Texture;
+    std::shared_ptr<VulkanVertexBuffer> m_VertexBuffer;
+    std::shared_ptr<VulkanIndexBuffer> m_IndexBuffer;
+    std::shared_ptr<VulkanTexture2D> m_Texture;
     std::vector<std::unique_ptr<VulkanUniformBuffer>> m_UniformBuffers;
     std::vector<VkDescriptorSet> m_DescriptorSets;
     VkDescriptorPool m_Pool = VK_NULL_HANDLE;

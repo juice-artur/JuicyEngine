@@ -14,16 +14,14 @@ VulkanMesh::VulkanMesh(VulkanContext& Context,
       m_Model(Data.Transform),
       m_Name(Data.Name)
 {
-    const VkDevice Device = m_Context.GetDevice()->GetLogicalDevice();
-
     JE_CORE_ASSERT(!Data.Vertices.empty() && !Data.Indices.empty(), "Cannot create GPU mesh from empty data")
 
-    m_VertexBuffer = std::make_unique<VulkanVertexBuffer>(m_Context, Data.Vertices);
-    m_IndexBuffer = std::make_unique<VulkanIndexBuffer>(m_Context, Data.Indices);
+    m_VertexBuffer = std::make_shared<VulkanVertexBuffer>(m_Context, Data.Vertices);
+    m_IndexBuffer = std::make_shared<VulkanIndexBuffer>(m_Context, Data.Indices);
 
     if (Data.BaseColorTexture.Valid())
     {
-        m_Texture = std::make_unique<VulkanTexture2D>(m_Context,
+        m_Texture = std::make_shared<VulkanTexture2D>(m_Context,
                                                        Data.BaseColorTexture.Pixels.data(),
                                                       Data.BaseColorTexture.Width,
                                                       Data.BaseColorTexture.Height);
@@ -32,8 +30,31 @@ VulkanMesh::VulkanMesh(VulkanContext& Context,
     {
         // fallback: 1x1 white texture
         constexpr uint8_t WhitePixel[4] = {255, 255, 255, 255};
-        m_Texture = std::make_unique<VulkanTexture2D>(m_Context, WhitePixel, 1, 1);
+        m_Texture = std::make_shared<VulkanTexture2D>(m_Context, WhitePixel, 1, 1);
     }
+
+    CreateInstanceResources(Layout, FrameCount);
+}
+
+VulkanMesh::VulkanMesh(const VulkanMesh& Source,
+                       VkDescriptorPool Pool,
+                       VkDescriptorSetLayout Layout,
+                       uint32_t FrameCount)
+    : m_Context(Source.m_Context),
+      m_VertexBuffer(Source.m_VertexBuffer),
+      m_IndexBuffer(Source.m_IndexBuffer),
+      m_Texture(Source.m_Texture),
+      m_Pool(Pool),
+      m_IndexCount(Source.m_IndexCount),
+      m_Model(Source.m_Model),
+      m_Name(Source.m_Name)
+{
+    CreateInstanceResources(Layout, FrameCount);
+}
+
+void VulkanMesh::CreateInstanceResources(VkDescriptorSetLayout Layout, uint32_t FrameCount)
+{
+    const VkDevice Device = m_Context.GetDevice()->GetLogicalDevice();
 
     m_UniformBuffers.reserve(FrameCount);
     for (uint32_t Frame = 0; Frame < FrameCount; ++Frame)
@@ -50,7 +71,7 @@ VulkanMesh::VulkanMesh(VulkanContext& Context,
     const VkResult Result = vkAllocateDescriptorSets(Device, &AllocateInfo, m_DescriptorSets.data());
     if (Result != VK_SUCCESS)
     {
-        JE_CORE_ERROR("Failed to allocate descriptor sets for mesh '{0}' (code={1})", Data.Name, static_cast<int>(Result));
+        JE_CORE_ERROR("Failed to allocate descriptor sets for mesh '{0}' (code={1})", m_Name, static_cast<int>(Result));
         m_DescriptorSets.clear();
         return;
     }

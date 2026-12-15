@@ -2,8 +2,10 @@
 #include "Scene/Scene.h"
 
 #include "Renderer/MeshLibrary.h"
+#include "Core/Assert.h"
 
-#include <stdexcept>
+#include <algorithm>
+#include <utility>
 
 namespace JuicyEngine
 {
@@ -12,34 +14,82 @@ entt::entity Scene::ImportMesh(
     MeshLibrary& Meshes,
     const std::filesystem::path& Path)
 {
-    if (Meshes.GetMeshCount() != m_MeshEntities.size())
-    {
-        throw std::logic_error(
-            "Scene and MeshLibrary are out of sync");
-    }
-
-    const std::size_t MeshIndex = Meshes.GetMeshCount();
+    const std::size_t MeshIndex = Meshes.GetMeshSlotCount();
 
     if (!Meshes.LoadFromFile(Path))
         return entt::null;
+
+    return CreateMeshEntity(
+        MeshIndex, Meshes.GetMeshName(MeshIndex), Meshes.GetMeshTransform(MeshIndex));
+}
+
+entt::entity Scene::CreateMeshEntity(
+    std::size_t MeshIndex, std::string Name, const glm::mat4& Transform)
+{
+    if (MeshIndex >= m_MeshEntities.size())
+        m_MeshEntities.resize(MeshIndex + 1, entt::null);
+
+    JE_CORE_ASSERT(m_MeshEntities[MeshIndex] == entt::null, "Mesh slot already has an entity")
 
     const entt::entity Entity = m_Registry.create();
 
     m_Registry.emplace<TagComponent>(
         Entity,
-        Meshes.GetMeshName(MeshIndex));
+        std::move(Name));
 
     m_Registry.emplace<TransformComponent>(
         Entity,
-        Meshes.GetMeshTransform(MeshIndex));
+        Transform);
 
     m_Registry.emplace<MeshRendererComponent>(
         Entity,
         MeshIndex);
 
-    m_MeshEntities.push_back(Entity);
+    m_MeshEntities[MeshIndex] = Entity;
 
     return Entity;
+}
+
+entt::entity Scene::DuplicateEntity(MeshLibrary& Meshes, entt::entity Source)
+{
+    if (!IsValid(Source))
+        return entt::null;
+
+    const auto Tag = m_Registry.get<TagComponent>(Source);
+    const auto Transform = m_Registry.get<TransformComponent>(Source);
+    const auto Renderer = m_Registry.get<MeshRendererComponent>(Source);
+    const auto MeshIndex = Meshes.DuplicateMesh(Renderer.MeshIndex);
+    if (!MeshIndex)
+        return entt::null;
+
+    Meshes.SetMeshTransform(*MeshIndex, Transform.Matrix);
+    return CreateMeshEntity(*MeshIndex, Tag.Name + " Copy", Transform.Matrix);
+}
+
+bool Scene::DestroyEntity(MeshLibrary& Meshes, entt::entity Entity)
+{
+    if (!IsValid(Entity))
+        return false;
+
+    const auto MeshIndex = m_Registry.get<MeshRendererComponent>(Entity).MeshIndex;
+    if (!Meshes.RemoveMesh(MeshIndex))
+        return false;
+
+    m_MeshEntities[MeshIndex] = entt::null;
+    m_Registry.destroy(Entity);
+    return true;
+}
+
+std::vector<entt::entity> Scene::GetEntities() const
+{
+    std::vector<entt::entity> Entities;
+    Entities.reserve(GetEntityCount());
+    for (const auto Entity : m_MeshEntities)
+    {
+        if (IsValid(Entity))
+            Entities.push_back(Entity);
+    }
+    return Entities;
 }
 
 void Scene::Clear(MeshLibrary& Meshes)
@@ -96,7 +146,9 @@ void Scene::SyncTransforms(MeshLibrary& Meshes)
 
 std::size_t Scene::GetEntityCount() const
 {
-    return m_MeshEntities.size();
+    return static_cast<std::size_t>(std::count_if(
+        m_MeshEntities.begin(), m_MeshEntities.end(),
+        [this](entt::entity Entity) { return IsValid(Entity); }));
 }
 
 } // namespace JuicyEngine

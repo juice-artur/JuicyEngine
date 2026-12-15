@@ -12,6 +12,8 @@
 #include "Scene/Camera.h"
 #define GLM_FORCE_RADIANS
 #include <array>
+#include <algorithm>
+#include <limits>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include "VulkanUtils.h"
@@ -232,20 +234,9 @@ void VulkanContext::Draw()
     // projection produced by the renderer-independent camera.
     Proj[1][1] *= -1.0f;
 
-    static const auto StartTime = std::chrono::steady_clock::now();
-    if (m_Meshes.empty())
+    for (const auto& Mesh : m_Meshes)
     {
-        const float Time = std::chrono::duration<float>(std::chrono::steady_clock::now() - StartTime).count();
-        UniformBufferObject Ubo {
-            glm::rotate(glm::mat4(1.0f), Time * glm::radians(45.0f), glm::vec3(0.0f, 1.0f, 0.0f)),
-            View,
-            Proj,
-        };
-        FallbackUniformBuffers[CurrentSyncIndex]->UploadData(sizeof(Ubo), &Ubo);
-    }
-    else
-    {
-        for (const auto& Mesh : m_Meshes)
+        if (Mesh)
             Mesh->UpdateUniforms(CurrentSyncIndex, View, Proj);
     }
 
@@ -462,19 +453,15 @@ void VulkanContext::RecordCommandBuffer(VulkanRenderCommandBuffer& CB)
             vkCmdDrawIndexed(Cmd, IndexCount, 1, 0, 0, 0);
         };
 
-        if (m_Meshes.empty())
+        for (std::size_t MeshIndex = 0; MeshIndex < m_Meshes.size(); ++MeshIndex)
         {
-            DrawMesh(VertexBuffer->GetBuffer(), IndexBuffer->GetBuffer(), VK_INDEX_TYPE_UINT16,
-                     static_cast<uint32_t>(Indices.size()), FallbackDescriptorSets[CurrentSyncIndex], 0);
-        }
-        else
-        {
-            for (uint32_t MeshIndex = 0; MeshIndex < static_cast<uint32_t>(m_Meshes.size()); ++MeshIndex)
-            {
-                const auto& Mesh = m_Meshes[MeshIndex];
-                DrawMesh(Mesh->GetVertexBuffer(), Mesh->GetIndexBuffer(), Mesh->GetIndexType(),
-                         Mesh->GetIndexCount(), Mesh->GetDescriptorSet(CurrentSyncIndex), MeshIndex + 1);
-            }
+            const auto& Mesh = m_Meshes[MeshIndex];
+            if (!Mesh)
+                continue;
+
+            DrawMesh(Mesh->GetVertexBuffer(), Mesh->GetIndexBuffer(), Mesh->GetIndexType(),
+                     Mesh->GetIndexCount(), Mesh->GetDescriptorSet(CurrentSyncIndex),
+                     static_cast<uint32_t>(MeshIndex + 1));
         }
         
         vkCmdEndRenderPass(CB.GetCommandBuffer());
@@ -730,6 +717,7 @@ void VulkanContext::ResizeViewportFramebuffer(uint32_t Width, uint32_t Height)
     if (m_ViewportRT && m_ViewportRT->GetExtent().width == Width && m_ViewportRT->GetExtent().height == Height)
         return;
 
+    m_PickingValid = false;
     vkDeviceWaitIdle(GetDevice()->GetLogicalDevice());
 
     ViewportGraphicsPipeline.Shutdown();
@@ -740,7 +728,7 @@ void VulkanContext::ResizeViewportFramebuffer(uint32_t Width, uint32_t Height)
     Info.ColorFormat = SwapChain.GetFormat();
     Info.DepthFormat = FindDepthFormat();
     Info.ObjectIDFormat = FindSupportedFormat(
-       {VK_FORMAT_R32_UINT, VK_FORMAT_R16_UINT, VK_FORMAT_R8_UINT},
+       {VK_FORMAT_R32_UINT},
         VK_IMAGE_TILING_OPTIMAL, VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT);
     Info.CreateImGuiDescriptor = true;
     Info.ImGuiLayout = VK_IMAGE_LAYOUT_GENERAL;
@@ -762,7 +750,7 @@ VkExtent2D VulkanContext::GetViewportSize() const
 int32_t VulkanContext::PickObject(int32_t X, int32_t Y)
 {
     if (!m_PickingValid)
-    return -1;
+        return -1;
 
     if (!m_ViewportRT)
         return -1;
@@ -850,7 +838,7 @@ int32_t VulkanContext::PickObject(int32_t X, int32_t Y)
         return -1;
 
     const uint32_t MeshIndex = ObjectID - 1;
-    if (MeshIndex >= m_Meshes.size())
+    if (!IsMeshValid(MeshIndex))
         return -1;
 
     return static_cast<int32_t>(MeshIndex);
@@ -859,18 +847,18 @@ int32_t VulkanContext::PickObject(int32_t X, int32_t Y)
 
 bool VulkanContext::LoadMeshFromFile(const std::filesystem::path& Path)
 {
-    if (m_Meshes.size() >= MAX_MESHES)
+    if (GetMeshCount() >= MAX_MESHES)
     {
         JE_CORE_WARN("Cannot load mesh '{0}': scene limit of {1} meshes reached", Path.string(), MAX_MESHES);
         return false;
     }
 
+    if (m_Meshes.size() >= static_cast<std::size_t>(std::numeric_limits<int32_t>::max()))
+        return false;
+
     auto Data = GLTFMeshLoader::Load(Path);
     if (!Data)
         return false;
-
-    if (!m_Meshes.empty())
-    Data->Transform = glm::rotate(glm::mat4(1.0f), glm::radians(90.0f), glm::vec3(0, 1, 0)) * Data->Transform;
 
     auto Mesh = std::make_unique<VulkanMesh>(*this, *Data, DescriptorPool,
                                              m_SceneDescriptorSetLayout, MAX_FRAMES_IN_FLIGHT);
@@ -878,6 +866,49 @@ bool VulkanContext::LoadMeshFromFile(const std::filesystem::path& Path)
         return false;
 
     m_Meshes.push_back(std::move(Mesh));
+    m_PickingValid = false;
+    return true;
+}
+
+std::size_t VulkanContext::GetMeshCount() const
+{
+    return static_cast<std::size_t>(std::count_if(
+        m_Meshes.begin(), m_Meshes.end(),
+        [](const auto& Mesh) { return Mesh != nullptr; }));
+}
+
+bool VulkanContext::IsMeshValid(std::size_t Index) const
+{
+    return Index < m_Meshes.size() && m_Meshes[Index] != nullptr;
+}
+
+std::optional<std::size_t> VulkanContext::DuplicateMesh(std::size_t Index)
+{
+    if (!IsMeshValid(Index) || GetMeshCount() >= MAX_MESHES ||
+        m_Meshes.size() >= static_cast<std::size_t>(std::numeric_limits<int32_t>::max()))
+    {
+        return std::nullopt;
+    }
+
+    auto Copy = std::make_unique<VulkanMesh>(
+        *m_Meshes[Index], DescriptorPool, m_SceneDescriptorSetLayout, MAX_FRAMES_IN_FLIGHT);
+    if (!Copy->IsValid())
+        return std::nullopt;
+
+    const auto NewIndex = m_Meshes.size();
+    m_Meshes.push_back(std::move(Copy));
+    m_PickingValid = false;
+    return NewIndex;
+}
+
+bool VulkanContext::RemoveMesh(std::size_t Index)
+{
+    if (!IsMeshValid(Index))
+        return false;
+
+    WaitIdle();
+    m_Meshes[Index].reset();
+    m_PickingValid = false;
     return true;
 }
 
@@ -928,6 +959,7 @@ void VulkanContext::DestroySceneDescriptorSetLayout()
 
 glm::mat4 VulkanContext::GetMeshTransform(std::size_t Index) const
 {
+    JE_CORE_ASSERT(IsMeshValid(Index), "Invalid mesh slot")
     return m_Meshes.at(Index)->GetTransform();
 }
 
@@ -935,6 +967,7 @@ void VulkanContext::SetMeshTransform(
     std::size_t Index,
     const glm::mat4& Transform)
 {
+    JE_CORE_ASSERT(IsMeshValid(Index), "Invalid mesh slot")
     m_Meshes.at(Index)->SetTransform(Transform);
 }
 

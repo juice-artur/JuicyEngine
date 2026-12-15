@@ -56,13 +56,17 @@ public:
     // MeshLibrary
     virtual bool LoadFromFile(const std::filesystem::path& Path) override;
     void ClearMeshes() override;
-    std::size_t GetMeshCount() const override { return m_Meshes.size(); }
+    std::size_t GetMeshCount() const override;
+    std::size_t GetMeshSlotCount() const override { return m_Meshes.size(); }
+    bool IsMeshValid(std::size_t Index) const override;
+    std::optional<std::size_t> DuplicateMesh(std::size_t Index) override;
+    bool RemoveMesh(std::size_t Index) override;
     virtual glm::mat4 GetMeshTransform(std::size_t Index) const override;
     virtual void SetMeshTransform(std::size_t Index, const glm::mat4& Transform) override;
 
-    std::string GetMeshName(std::size_t Index) const
+    std::string GetMeshName(std::size_t Index) const override
     {
-        if (Index >= m_Meshes.size())
+        if (!IsMeshValid(Index))
             return {};
 
         return m_Meshes[Index]->GetName();

@@ -16,6 +16,9 @@ class Scene
 {
 public:
     entt::entity ImportMesh(MeshLibrary& Meshes, const std::filesystem::path& Path);
+    entt::entity DuplicateEntity(MeshLibrary& Meshes, entt::entity Source);
+    bool DestroyEntity(MeshLibrary& Meshes, entt::entity Entity);
+    std::vector<entt::entity> GetEntities() const;
 
     void Clear(MeshLibrary& Meshes);
 
@@ -29,6 +32,9 @@ public:
     void SyncTransforms(MeshLibrary& Meshes);
 
     std::size_t GetEntityCount() const;
+
+private:
+    entt::entity CreateMeshEntity(std::size_t MeshIndex, std::string Name, const glm::mat4& Transform);
 
 private:
     entt::registry m_Registry;

@@ -12,7 +12,9 @@
 
 #include <imgui.h>
 #include <imgui_internal.h>
+#include <misc/cpp/imgui_stdlib.h>
 
+#include <cmath>
 #include <filesystem>
 #include <iterator>
 #include <mutex>
@@ -63,6 +65,9 @@ void EditorLayer::OnDetach() {}
 
 void EditorLayer::OnUpdate()
 {
+    if (!m_Scene.IsValid(m_SelectedEntity))
+        m_SelectedEntity = entt::null;
+
     ImGuiDockNodeFlags dockspace_flags = ImGuiDockNodeFlags_None;
 
     ImGuiWindowFlags window_flags = ImGuiWindowFlags_MenuBar | ImGuiWindowFlags_NoDocking;
@@ -90,15 +95,19 @@ void EditorLayer::OnUpdate()
         ImGui::DockBuilderAddNode(dockspace_id, ImGuiDockNodeFlags_None);
         ImGui::DockBuilderSetNodeSize(dockspace_id, viewport->Size);
 
-        ImGuiID dock_main_id = ImGui::DockBuilderSplitNode(dockspace_id, ImGuiDir_Left, 0.3f, nullptr, &dockspace_id);
+        ImGuiID Center = dockspace_id;
+        const ImGuiID Left =
+            ImGui::DockBuilderSplitNode(Center, ImGuiDir_Left, 0.20f, nullptr, &Center);
+        const ImGuiID Right =
+            ImGui::DockBuilderSplitNode(Center, ImGuiDir_Right, 0.28f, nullptr, &Center);
+        const ImGuiID Bottom =
+            ImGui::DockBuilderSplitNode(Center, ImGuiDir_Down, 0.22f, nullptr, &Center);
 
-        ImGuiID dock_right_up, dock_right_down;
-        ImGui::DockBuilderSplitNode(dockspace_id, ImGuiDir_Up, 0.35f, &dock_right_up, &dock_right_down);
-
-        ImGui::DockBuilderDockWindow("FPS", dockspace_id);
-        ImGui::DockBuilderDockWindow("Scene Viewport", dock_main_id);
-        ImGui::DockBuilderDockWindow("Properties", dock_right_up);
-        ImGui::DockBuilderDockWindow("Console", dock_right_down);
+        ImGui::DockBuilderDockWindow("Scene Hierarchy", Left);
+        ImGui::DockBuilderDockWindow("Inspector", Right);
+        ImGui::DockBuilderDockWindow("Scene Viewport", Center);
+        ImGui::DockBuilderDockWindow("Console", Bottom);
+        ImGui::DockBuilderDockWindow("FPS", Bottom);
         ImGui::DockBuilderFinish(dockspace_id);
         first_frame = false;
     }
@@ -122,8 +131,11 @@ void EditorLayer::OnUpdate()
         }
     }
 
-    g_MeshStatus = "Loaded " + std::to_string(Loaded) + "/" + std::to_string(PendingPaths.size()) + " (entities " +
-    std::to_string(m_Scene.GetEntityCount()) + ")";
+    if (!PendingPaths.empty())
+    {
+        g_MeshStatus = "Loaded " + std::to_string(Loaded) + "/" + std::to_string(PendingPaths.size());
+        AddLog(g_MeshStatus);
+    }
 
     if (ImGui::BeginMenuBar())
     {
@@ -144,7 +156,7 @@ void EditorLayer::OnUpdate()
                                        true);
             }
 
-            if (ImGui::MenuItem("Clear Scene", nullptr, false, m_MeshLibrary.GetMeshCount() > 0))
+            if (ImGui::MenuItem("Clear Scene", nullptr, false, m_Scene.GetEntityCount() > 0))
             {
                 m_Scene.Clear(m_MeshLibrary);
                 m_SelectedEntity = entt::null;
@@ -159,17 +171,20 @@ void EditorLayer::OnUpdate()
         }
         ImGui::EndMenuBar();
     }
+    DrawSceneHierarchy();
+    DrawInspector();
+
     ImGui::Begin("FPS");
     ImGui::Text("FPS: %.1f", ImGui::GetIO().Framerate);
-    ImGui::Text("Frame time: %.3f ms", 1000.0f / ImGui::GetIO().Framerate);
-    ImGui::Text("Delta time: %.4f s", m_FrameTime);
+    ImGui::Text("Frame time: %.3f ms", ImGui::GetIO().DeltaTime * 1000.0f);
+    ImGui::Text("Delta time: %.4f s", ImGui::GetIO().DeltaTime);
     ImGui::End();
 
-    ImGui::Begin("Scene Viewport");
-    m_ViewportHovered = ImGui::IsWindowHovered();
+    const bool ViewportVisible = ImGui::Begin("Scene Viewport");
+    m_ViewportHovered = false;
     
     ImVec2 viewport_panel_size = ImGui::GetContentRegionAvail();
-    if (viewport_panel_size.x > 0.0f && viewport_panel_size.y > 0.0f)
+    if (ViewportVisible && viewport_panel_size.x >= 1.0f && viewport_panel_size.y >= 1.0f)
     {
         uint32_t vp_width = static_cast<uint32_t>(viewport_panel_size.x);
         uint32_t vp_height = static_cast<uint32_t>(viewport_panel_size.y);
@@ -188,6 +203,41 @@ void EditorLayer::OnUpdate()
         const ImVec2 ImageSize(ImageMax.x - ImageMin.x, ImageMax.y - ImageMin.y);
 
         const bool ImageHovered = ImGui::IsItemHovered();
+        m_ViewportHovered = ImageHovered;
+
+        const ImGuiIO& IO = ImGui::GetIO();
+        const bool CanChangeGizmo =
+            (ImageHovered || ImGui::IsWindowFocused()) &&
+            !IO.WantTextInput && !ImGui::IsAnyItemActive() &&
+            !ImGuizmo::IsUsing() &&
+            !ImGui::IsMouseDown(ImGuiMouseButton_Left) &&
+            !ImGui::IsMouseDown(ImGuiMouseButton_Right) &&
+            !ImGui::IsMouseDown(ImGuiMouseButton_Middle) &&
+            !IO.KeyAlt && !IO.KeyShift && !IO.KeySuper;
+
+        if (CanChangeGizmo)
+        {
+            if (IO.KeyCtrl)
+            {
+                if (ImGui::IsKeyPressed(ImGuiKey_GraveAccent, false))
+                    m_GizmoMode = m_GizmoMode == ImGuizmo::WORLD ? ImGuizmo::LOCAL : ImGuizmo::WORLD;
+            }
+            else if (ImGui::IsKeyPressed(ImGuiKey_W, false))
+                m_GizmoOperation = ImGuizmo::TRANSLATE;
+            else if (ImGui::IsKeyPressed(ImGuiKey_E, false))
+                m_GizmoOperation = ImGuizmo::ROTATE;
+            else if (ImGui::IsKeyPressed(ImGuiKey_R, false))
+                m_GizmoOperation = ImGuizmo::SCALE;
+            else if (ImGui::IsKeyPressed(ImGuiKey_Space, false))
+            {
+                switch (m_GizmoOperation)
+                {
+                    case ImGuizmo::TRANSLATE: m_GizmoOperation = ImGuizmo::ROTATE; break;
+                    case ImGuizmo::ROTATE: m_GizmoOperation = ImGuizmo::SCALE; break;
+                    default: m_GizmoOperation = ImGuizmo::TRANSLATE; break;
+                }
+            }
+        }
 
         if (m_Scene.IsValid(m_SelectedEntity))
         {
@@ -212,15 +262,14 @@ void EditorLayer::OnUpdate()
             ImGuizmo::Manipulate(
                 glm::value_ptr(View),
                 glm::value_ptr(Projection),
-                ImGuizmo::TRANSLATE,
-                ImGuizmo::WORLD,
+                m_GizmoOperation,
+                m_GizmoOperation == ImGuizmo::SCALE ? ImGuizmo::LOCAL : m_GizmoMode,
                 glm::value_ptr(Transform.Matrix));
         }
 
         if (ImageHovered &&
             ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
-            !ImGuizmo::IsOver() &&
-            !ImGuizmo::IsUsing() &&
+            (!m_Scene.IsValid(m_SelectedEntity) || (!ImGuizmo::IsOver() && !ImGuizmo::IsUsing())) &&
             ImageSize.x > 0.0f && ImageSize.y > 0.0f)
         {
             const ViewportSize VP = m_Viewport.GetSize();
@@ -262,10 +311,6 @@ void EditorLayer::OnUpdate()
     }
     ImGui::End();
 
-    ImGui::Begin("Properties");
-    ImGui::TextUnformatted(g_MeshStatus.c_str());
-    ImGui::End();
-
     ImGui::Begin("Console");
     for (const auto& Line : m_ConsoleLog)
         ImGui::TextUnformatted(Line.c_str());
@@ -276,6 +321,138 @@ void EditorLayer::OnUpdate()
     ImGui::End();
 
     m_Scene.SyncTransforms(m_MeshLibrary);
+}
+
+void EditorLayer::DrawSceneHierarchy()
+{
+    if (!ImGui::Begin("Scene Hierarchy"))
+    {
+        ImGui::End();
+        return;
+    }
+
+    ImGui::Text("Objects: %zu", m_Scene.GetEntityCount());
+    ImGui::Separator();
+
+    entt::entity PendingDuplicate = entt::null;
+    entt::entity PendingDelete = entt::null;
+    for (const auto Entity : m_Scene.GetEntities())
+    {
+        const auto& Tag = m_Scene.GetTag(Entity);
+        const auto ID = std::to_string(entt::to_integral(Entity));
+        ImGui::PushID(ID.c_str());
+        // The hidden label keeps the widget identity stable while renaming.
+        const std::string Label = (Tag.Name.empty() ? "<Unnamed>" : Tag.Name) + "###Entity";
+        if (ImGui::Selectable(Label.c_str(), Entity == m_SelectedEntity))
+            m_SelectedEntity = Entity;
+
+        if (ImGui::BeginPopupContextItem("EntityActions"))
+        {
+            if (ImGui::MenuItem("Duplicate"))
+                PendingDuplicate = Entity;
+            if (ImGui::MenuItem("Delete"))
+                PendingDelete = Entity;
+            ImGui::EndPopup();
+        }
+        ImGui::PopID();
+    }
+    ImGui::End();
+
+    // Mutate component pools only after finishing the traversal.
+    if (PendingDuplicate != entt::null)
+        DuplicateEntity(PendingDuplicate);
+    if (PendingDelete != entt::null)
+        DeleteEntity(PendingDelete);
+}
+
+void EditorLayer::DrawInspector()
+{
+    if (!ImGui::Begin("Inspector"))
+    {
+        ImGui::End();
+        return;
+    }
+
+    ImGui::TextUnformatted(g_MeshStatus.c_str());
+    ImGui::Separator();
+    if (!m_Scene.IsValid(m_SelectedEntity))
+    {
+        ImGui::TextUnformatted("No object selected");
+        ImGui::End();
+        return;
+    }
+
+    const auto Entity = m_SelectedEntity;
+    const auto ID = std::to_string(entt::to_integral(Entity));
+    ImGui::PushID(ID.c_str());
+    auto& Tag = m_Scene.GetTag(Entity);
+    auto& Transform = m_Scene.GetTransform(Entity);
+    ImGui::InputText("Name", &Tag.Name);
+    ImGui::SeparatorText("Transform");
+
+    float Position[3], Rotation[3], Scale[3];
+    ImGuizmo::DecomposeMatrixToComponents(
+        glm::value_ptr(Transform.Matrix), Position, Rotation, Scale);
+    bool Changed = false;
+    Changed |= ImGui::DragFloat3("Position", Position, 0.05f);
+    Changed |= ImGui::DragFloat3("Rotation", Rotation, 0.5f);
+    Changed |= ImGui::DragFloat3("Scale", Scale, 0.01f);
+    if (Changed)
+    {
+        for (float& Value : Scale)
+        {
+            if (std::abs(Value) < 0.0001f)
+                Value = Value < 0.0f ? -0.0001f : 0.0001f;
+        }
+        ImGuizmo::RecomposeMatrixFromComponents(
+            Position, Rotation, Scale, glm::value_ptr(Transform.Matrix));
+    }
+    if (ImGui::Button("Reset Transform"))
+        Transform.Matrix = glm::mat4(1.0f);
+
+    ImGui::Separator();
+    const bool Duplicate = ImGui::Button("Duplicate");
+    ImGui::SameLine();
+    const bool Delete = ImGui::Button("Delete");
+    ImGui::PopID();
+    ImGui::End();
+
+    // Component references above must not be used after either action.
+    if (Delete)
+        DeleteEntity(Entity);
+    else if (Duplicate)
+        DuplicateEntity(Entity);
+}
+
+void EditorLayer::DuplicateEntity(entt::entity Entity)
+{
+    if (!m_Scene.IsValid(Entity))
+        return;
+
+    const auto Copy = m_Scene.DuplicateEntity(m_MeshLibrary, Entity);
+    if (Copy == entt::null)
+    {
+        AddLog("Duplicate failed: mesh instance limit or allocation failure");
+        return;
+    }
+    m_SelectedEntity = Copy;
+    AddLog("Duplicated: " + m_Scene.GetTag(Copy).Name);
+}
+
+void EditorLayer::DeleteEntity(entt::entity Entity)
+{
+    if (!m_Scene.IsValid(Entity))
+        return;
+
+    const auto Name = m_Scene.GetTag(Entity).Name;
+    if (!m_Scene.DestroyEntity(m_MeshLibrary, Entity))
+    {
+        AddLog("Delete failed: " + Name);
+        return;
+    }
+    if (m_SelectedEntity == Entity)
+        m_SelectedEntity = entt::null;
+    AddLog("Deleted: " + Name);
 }
 
 void EditorLayer::OnEvent(Event& event)

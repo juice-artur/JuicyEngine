@@ -17,6 +17,7 @@ set(IMGUI_SOURCES
     imgui-docking/imgui_widgets.cpp
     imgui-docking/imgui_tables.cpp
     imgui-docking/imgui_demo.cpp
+    imgui-docking/misc/cpp/imgui_stdlib.cpp
     imgui-docking/backends/imgui_impl_sdl3.cpp
     imgui-docking/backends/imgui_impl_vulkan.cpp
 )
