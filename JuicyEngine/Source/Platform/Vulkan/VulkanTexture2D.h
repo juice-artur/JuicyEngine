@@ -2,7 +2,9 @@
 
 #include "VulkanBuffer.h"
 #include "VulkanImage.h"
+#include "Renderer/RenderResource.h"
 #include "vulkan/vulkan.h"
+#include <string>
 
 namespace JuicyEngine
 {
@@ -12,7 +14,9 @@ class VulkanTexture2D
 {
 public:
     VulkanTexture2D(VulkanContext& Context, const std::string& Path, std::string_view DebugName = {});
+    VulkanTexture2D(VulkanContext& Context, const TextureFileDesc& Desc);
     VulkanTexture2D(VulkanContext& Context, const void* Pixels, int32_t Width, int32_t Height, std::string_view DebugName = {});
+    VulkanTexture2D(VulkanContext& Context, const TextureDesc& Desc, const void* Pixels);
     ~VulkanTexture2D();
     VkSampler& GetSampler();
     VulkanImage* GetImage();

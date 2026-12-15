@@ -389,6 +389,7 @@ void VulkanContext::CreateImGuiRenderPass()
 
     VkResult Result = vkCreateRenderPass(GetDevice()->GetLogicalDevice(), &RenderPassInfo, nullptr, &ImGuiRenderPass);
     JE_CORE_ASSERT(Result == VK_SUCCESS, "Failed to create ImGui render pass!")
+    GetDevice()->GetDebug().SetObjectName(VK_OBJECT_TYPE_RENDER_PASS, ImGuiRenderPass, "ImGui.RenderPass");
 }
 
 void VulkanContext::CreateImGuiFramebuffers()

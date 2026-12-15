@@ -24,8 +24,10 @@ VulkanDevice::VulkanDevice(const VkInstance& Instance, const VkSurfaceKHR& Surfa
     m_Debug.Init(LogicalDevice, true);
     m_Debug.SetObjectName(VK_OBJECT_TYPE_DEVICE, LogicalDevice, "MainDevice");
     m_Debug.SetObjectName(VK_OBJECT_TYPE_PHYSICAL_DEVICE, PhysicalDevice, "MainPhysicalDevice");
-    m_Debug.SetObjectName(VK_OBJECT_TYPE_QUEUE, GraphicsQueue, "GraphicsQueue");
-    m_Debug.SetObjectName(VK_OBJECT_TYPE_QUEUE, PresentQueue, "PresentQueue");
+    const bool SameQueue = QueueIndices.GraphicsFamily.value() == QueueIndices.PresentFamily.value();
+    m_Debug.SetObjectName(VK_OBJECT_TYPE_QUEUE, GraphicsQueue, SameQueue ? "GraphicsPresentQueue" : "GraphicsQueue");
+    if (!SameQueue)
+        m_Debug.SetObjectName(VK_OBJECT_TYPE_QUEUE, PresentQueue, "PresentQueue");
 }
 
 VulkanDevice::~VulkanDevice()

@@ -20,10 +20,20 @@ VulkanTexture2D::VulkanTexture2D(VulkanContext& Context, const std::string& Path
     stbi_image_free(Pixels);
 }
 
+VulkanTexture2D::VulkanTexture2D(VulkanContext& Context, const TextureFileDesc& Desc)
+    : VulkanTexture2D(Context, Desc.Path, Desc.DebugName.empty() ? std::string_view(Desc.Path) : std::string_view(Desc.DebugName))
+{
+}
+
 VulkanTexture2D::VulkanTexture2D(VulkanContext& Context, const void* Pixels, int32_t InWidth, int32_t InHeight, std::string_view DebugName)
     : m_Context(Context), m_DebugName(DebugName)
 {
     InitFromPixels(Pixels, InWidth, InHeight, m_DebugName);
+}
+
+VulkanTexture2D::VulkanTexture2D(VulkanContext& Context, const TextureDesc& Desc, const void* Pixels)
+    : VulkanTexture2D(Context, Pixels, static_cast<int32_t>(Desc.Width), static_cast<int32_t>(Desc.Height), Desc.DebugName)
+{
 }
 
 VulkanTexture2D::~VulkanTexture2D()

@@ -71,6 +71,11 @@ VulkanVertexBuffer::VulkanVertexBuffer(VulkanContext& Context, const std::vector
 
 VulkanVertexBuffer::~VulkanVertexBuffer() {}
 
+VulkanVertexBuffer::VulkanVertexBuffer(VulkanContext& Context, const std::vector<Vertex>& Vertexes, const BufferDesc& Desc)
+    : VulkanVertexBuffer(Context, Vertexes, Desc.DebugName)
+{
+}
+
 VulkanIndexBuffer::VulkanIndexBuffer(VulkanContext& Context, const std::vector<uint16_t>& Indexes, std::string_view DebugName)
     : VulkanBuffer(Context)
 {
@@ -80,6 +85,14 @@ VulkanIndexBuffer::VulkanIndexBuffer(VulkanContext& Context, const std::vector<u
     : VulkanBuffer(Context)
 {
     Init(Indexes.data(), Indexes.size(), sizeof(uint32_t), DebugName);
+}
+VulkanIndexBuffer::VulkanIndexBuffer(VulkanContext& Context, const std::vector<uint16_t>& Indexes, const BufferDesc& Desc)
+    : VulkanIndexBuffer(Context, Indexes, Desc.DebugName)
+{
+}
+VulkanIndexBuffer::VulkanIndexBuffer(VulkanContext& Context, const std::vector<uint32_t>& Indexes, const BufferDesc& Desc)
+    : VulkanIndexBuffer(Context, Indexes, Desc.DebugName)
+{
 }
 
 VulkanIndexBuffer::~VulkanIndexBuffer() {}
@@ -129,6 +142,10 @@ VulkanUniformBuffer::VulkanUniformBuffer(VulkanContext& Context, int Size, std::
                                            Buffer,
                                            BufferMemory,
                                            DebugName);
+}
+VulkanUniformBuffer::VulkanUniformBuffer(VulkanContext& Context, const BufferDesc& Desc)
+    : VulkanUniformBuffer(Context, static_cast<int>(Desc.Size), Desc.DebugName)
+{
 }
 
 VulkanUniformBuffer::~VulkanUniformBuffer() {}

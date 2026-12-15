@@ -31,6 +31,7 @@ set(SOURCES
     Source/Renderer/GraphicsContext.cpp
     Source/Renderer/GpuDebug.h
     Source/Renderer/Pipeline.h
+    Source/Renderer/RenderResource.h
     Source/Renderer/Buffer.h
     Source/Renderer/Buffer.cpp
     Source/Renderer/Mesh.h

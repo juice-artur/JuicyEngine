@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Renderer/Buffer.h"
+#include "Renderer/RenderResource.h"
 #include "vulkan/vulkan.h"
 #include <string>
 #include <string_view>
@@ -29,6 +30,7 @@ class VulkanVertexBuffer : public VertexBuffer, public VulkanBuffer
 {
 public:
     VulkanVertexBuffer(VulkanContext& Context, const std::vector<Vertex>& Vertexes, std::string_view DebugName = {});
+    VulkanVertexBuffer(VulkanContext& Context, const std::vector<Vertex>& Vertexes, const BufferDesc& Desc);
     ~VulkanVertexBuffer() override;
 };
 
@@ -37,6 +39,8 @@ class VulkanIndexBuffer : public IndexBuffer, public VulkanBuffer
 public:
     VulkanIndexBuffer(VulkanContext& Context, const std::vector<uint16_t>& Indexes, std::string_view DebugName = {});
     VulkanIndexBuffer(VulkanContext& Context, const std::vector<uint32_t>& Indexes, std::string_view DebugName = {});
+    VulkanIndexBuffer(VulkanContext& Context, const std::vector<uint16_t>& Indexes, const BufferDesc& Desc);
+    VulkanIndexBuffer(VulkanContext& Context, const std::vector<uint32_t>& Indexes, const BufferDesc& Desc);
     ~VulkanIndexBuffer() override;
 
 private:
@@ -47,6 +51,7 @@ class VulkanUniformBuffer : public UniformBuffer, public VulkanBuffer
 {
 public:
     VulkanUniformBuffer(VulkanContext& Context, int Size, std::string_view DebugName = {});
+    VulkanUniformBuffer(VulkanContext& Context, const BufferDesc& Desc);
     ~VulkanUniformBuffer() override;
     void UploadData(int Size, void* Data) override;
 };

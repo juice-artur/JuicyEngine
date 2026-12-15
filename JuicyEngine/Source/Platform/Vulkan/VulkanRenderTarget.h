@@ -49,7 +49,7 @@ public:
     VkFramebuffer GetFramebuffer() const;
     VkExtent2D GetExtent() const
     {
-        return {Width, Height};
+        return {m_Info.Width, m_Info.Height};
     }
     VkImageView GetColorImageView() const;
 
@@ -74,17 +74,9 @@ private:
     void CreateSampler();
     void CreateDescriptor();
     void Destroy();
+    void CreateResources();
 
-    uint32_t Width = 0;
-    uint32_t Height = 0;
-    VkFormat ColorFormat = VK_FORMAT_UNDEFINED;
-    VkFormat ObjectIDFormat = VK_FORMAT_UNDEFINED;
-    VkFormat DepthFormat = VK_FORMAT_UNDEFINED;
-    VkImageLayout ImGuiLayout = VK_IMAGE_LAYOUT_GENERAL;
-    bool ShadowSampler = false;
-    
-    VkImageLayout DepthFinalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-    std::string m_DebugName;
+    CreateInfo m_Info {};
 
     VkRenderPass RenderPass = VK_NULL_HANDLE;
     std::unique_ptr<VulkanImage> ColorImage;
