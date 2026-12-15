@@ -7,6 +7,7 @@ add_subdirectory(spdlog)
 add_subdirectory(glm)
 add_subdirectory(stb)
 add_subdirectory(ImGuizmo)
+add_subdirectory(entt)
 
 find_package(Vulkan REQUIRED)
 
@@ -30,6 +31,7 @@ target_include_directories(imgui PUBLIC
 target_link_libraries(imgui PUBLIC Vulkan::Vulkan SDL3::SDL3)
 target_link_libraries(imguizmo PUBLIC imgui)
 
+
 add_library(vendor INTERFACE)
 
 target_include_directories(vendor SYSTEM INTERFACE
@@ -44,4 +46,5 @@ target_link_libraries(vendor INTERFACE
     stb
     imgui
     imguizmo
+    EnTT::EnTT
 )

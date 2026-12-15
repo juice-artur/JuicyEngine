@@ -105,6 +105,11 @@ void VulkanContext::SwapBuffers()
     auto QueueSubmitResult = vkQueueSubmit(GetDevice()->GetGraphicsQueue(), 1, &SubmitInfo, GraphicsFences[FenceIndex]);
     JE_ASSERT(QueueSubmitResult == VK_SUCCESS, "Queue submit failed!")
 
+    if (QueueSubmitResult == VK_SUCCESS)
+    {
+        m_PickingValid = (m_ViewportRT != nullptr);
+    }
+
     VkPresentInfoKHR PresentInfo {};
     PresentInfo.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
 
@@ -714,6 +719,7 @@ bool VulkanContext::LoadFromFile(const std::filesystem::path& Path)
 
 void VulkanContext::DestroyViewportFramebuffer()
 {
+    m_PickingValid = false;
     m_ViewportRT.reset();
 }
 
@@ -755,6 +761,9 @@ VkExtent2D VulkanContext::GetViewportSize() const
 
 int32_t VulkanContext::PickObject(int32_t X, int32_t Y)
 {
+    if (!m_PickingValid)
+    return -1;
+
     if (!m_ViewportRT)
         return -1;
 
@@ -874,6 +883,8 @@ bool VulkanContext::LoadMeshFromFile(const std::filesystem::path& Path)
 
 void VulkanContext::ClearMeshes()
 {
+    m_PickingValid = false;
+
     if (m_Meshes.empty())
         return;
 

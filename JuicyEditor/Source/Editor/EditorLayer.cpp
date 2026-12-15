@@ -109,17 +109,21 @@ void EditorLayer::OnUpdate()
         PendingPaths.swap(g_PendingMeshPaths);
     }
 
-    if (!PendingPaths.empty())
+    std::size_t Loaded = 0;
+    for (const auto& Path : PendingPaths)
     {
-        std::size_t Loaded = 0;
-        for (const auto& Path : PendingPaths)
+        const entt::entity Entity =
+            m_Scene.ImportMesh(m_MeshLibrary, Path);
+
+        if (Entity != entt::null)
         {
-            if (m_MeshLibrary.LoadFromFile(Path))
-                ++Loaded;
+            ++Loaded;
+            m_SelectedEntity = Entity;
         }
-        g_MeshStatus = "Loaded " + std::to_string(Loaded) + "/" + std::to_string(PendingPaths.size()) +
-                       " (total " + std::to_string(m_MeshLibrary.GetMeshCount()) + ")";
     }
+
+    g_MeshStatus = "Loaded " + std::to_string(Loaded) + "/" + std::to_string(PendingPaths.size()) + " (entities " +
+    std::to_string(m_Scene.GetEntityCount()) + ")";
 
     if (ImGui::BeginMenuBar())
     {
@@ -142,8 +146,8 @@ void EditorLayer::OnUpdate()
 
             if (ImGui::MenuItem("Clear Scene", nullptr, false, m_MeshLibrary.GetMeshCount() > 0))
             {
-                m_MeshLibrary.ClearMeshes();
-                m_SelectedMeshIndex = -1;
+                m_Scene.Clear(m_MeshLibrary);
+                m_SelectedEntity = entt::null;
                 g_MeshStatus = "No meshes loaded";
             }
 
@@ -185,34 +189,32 @@ void EditorLayer::OnUpdate()
 
         const bool ImageHovered = ImGui::IsItemHovered();
 
-        if (m_SelectedMeshIndex >= 0 &&
-            static_cast<std::size_t>(m_SelectedMeshIndex) <
-                m_MeshLibrary.GetMeshCount())
+        if (m_Scene.IsValid(m_SelectedEntity))
         {
-            const auto Index = static_cast<std::size_t>(m_SelectedMeshIndex);
-        
             ImGuizmo::SetDrawlist();
             ImGuizmo::SetOrthographic(false);
+
             ImGuizmo::SetRect(
-                ImageMin.x, ImageMin.y,
-                ImageSize.x, ImageSize.y
-            );
-        
+                ImageMin.x,
+                ImageMin.y,
+                ImageSize.x,
+                ImageSize.y);
+            
             const glm::mat4 View = m_Camera.GetViewMatrix();
+            
             const glm::mat4 Projection =
-                m_Camera.GetProjectionMatrix(ImageSize.x / ImageSize.y);
-        
-            glm::mat4 Transform = m_MeshLibrary.GetMeshTransform(Index);
-        
-            if (ImGuizmo::Manipulate(
-                    glm::value_ptr(View),
-                    glm::value_ptr(Projection),
-                    ImGuizmo::TRANSLATE,
-                    ImGuizmo::WORLD,
-                    glm::value_ptr(Transform)))
-            {
-                m_MeshLibrary.SetMeshTransform(Index, Transform);
-            }
+                m_Camera.GetProjectionMatrix(
+                    ImageSize.x / ImageSize.y);
+                
+            auto& Transform =
+                m_Scene.GetTransform(m_SelectedEntity);
+                
+            ImGuizmo::Manipulate(
+                glm::value_ptr(View),
+                glm::value_ptr(Projection),
+                ImGuizmo::TRANSLATE,
+                ImGuizmo::WORLD,
+                glm::value_ptr(Transform.Matrix));
         }
 
         if (ImageHovered &&
@@ -237,16 +239,18 @@ void EditorLayer::OnUpdate()
 
                 const int32_t Picked = m_Viewport.PickObject(PixelX, PixelY);
 
-                if (Picked != m_SelectedMeshIndex)
+                const entt::entity PickedEntity = Picked  >= 0 ? m_Scene.FindEntityByMeshIndex(
+              static_cast<std::size_t>(Picked)) : entt::null;
+
+                if (PickedEntity != m_SelectedEntity)
                 {
-                    m_SelectedMeshIndex = Picked;
+                    m_SelectedEntity = PickedEntity;
                 
-                    if (m_SelectedMeshIndex >= 0 &&
-                        static_cast<std::size_t>(m_SelectedMeshIndex) < m_MeshLibrary.GetMeshCount())
+                    if (m_Scene.IsValid(m_SelectedEntity))
                     {
-                        const std::string Name =
-                            m_MeshLibrary.GetMeshName(static_cast<std::size_t>(m_SelectedMeshIndex));
-                        AddLog("Selected: " + Name + " (#" + std::to_string(m_SelectedMeshIndex) + ")");
+                        AddLog(
+                            "Selected: " +
+                            m_Scene.GetTag(m_SelectedEntity).Name);
                     }
                     else
                     {
@@ -270,6 +274,8 @@ void EditorLayer::OnUpdate()
     ImGui::End();
 
     ImGui::End();
+
+    m_Scene.SyncTransforms(m_MeshLibrary);
 }
 
 void EditorLayer::OnEvent(Event& event)

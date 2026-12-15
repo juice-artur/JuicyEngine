@@ -173,5 +173,7 @@ private:
     const Camera* m_Camera = nullptr;
 
     VkDescriptorSetLayout m_SceneDescriptorSetLayout = VK_NULL_HANDLE;
+
+    bool m_PickingValid = false;
 };
 } // namespace JuicyEngine

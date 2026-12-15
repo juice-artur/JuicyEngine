@@ -19,3 +19,6 @@
 	path = JuicyEngine/vendor/ImGuizmo
 	url = https://github.com/juice-artur/ImGuizmo.git
 	update = none
+[submodule "JuicyEngine/vendor/entt"]
+	path = JuicyEngine/vendor/entt
+	url = https://github.com/juice-artur/entt.git

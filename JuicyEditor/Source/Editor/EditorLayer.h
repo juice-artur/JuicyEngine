@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Core/Layer.h"
+#include "Scene/Scene.h"
 
 namespace JuicyEngine
 {
@@ -34,7 +35,9 @@ private:
     float m_FrameTime = 0.0f;
     bool first_frame = true;
     bool m_ViewportHovered = false;
-    int32_t m_SelectedMeshIndex = -1;
+    
+    Scene m_Scene;
+    entt::entity m_SelectedEntity = entt::null;
 
     std::vector<std::string> m_ConsoleLog;
 };

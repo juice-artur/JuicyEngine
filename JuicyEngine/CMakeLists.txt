@@ -34,6 +34,9 @@ set(SOURCES
     Source/Renderer/GLTFMeshLoader.cpp
     Source/Scene/Camera.h
     Source/Scene/Camera.cpp
+    Source/Scene/Components.h
+    Source/Scene/Scene.h
+    Source/Scene/Scene.cpp
     Source/Platform/Vulkan/VulkanContext.h
     Source/Platform/Vulkan/VulkanContext.cpp
     Source/Platform/Vulkan/VulkanDevice.h
