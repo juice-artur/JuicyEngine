@@ -1,18 +1,51 @@
 #include "VulkanPipeline.h"
 
 #include "VulkanContext.h"
+#include "VulkanShader.h"
 #include "Core/Assert.h"
 #include "Renderer/Mesh.h"
-#include "Renderer/Pipeline.h"
+
 #include <array>
-#include <string>
 
 namespace JuicyEngine
 {
-void VulkanPipeline::Create(const PipelineCreateInfo& Info)
+
+VkShaderStageFlagBits VulkanPipeline::ToVkStage(ShaderStage Stage)
 {
-    JE_CORE_ASSERT(Info.DescriptorSetLayout != VK_NULL_HANDLE, "Pipeline requires a descriptor set layout!");
-    DescriptorSetLayout = Info.DescriptorSetLayout;
+    switch (Stage)
+    {
+        case ShaderStage::Vertex: return VK_SHADER_STAGE_VERTEX_BIT;
+        case ShaderStage::Fragment: return VK_SHADER_STAGE_FRAGMENT_BIT;
+        case ShaderStage::Compute: return VK_SHADER_STAGE_COMPUTE_BIT;
+    }
+
+    JE_CORE_ASSERT(false, "Unknown shader stage!");
+    return VK_SHADER_STAGE_VERTEX_BIT;
+}
+
+void VulkanPipeline::Create(const GraphicsPipelineDesc& Desc, VkRenderPass RenderPass, VkDescriptorSetLayout DescriptorSetLayout)
+{
+    JE_CORE_ASSERT(DescriptorSetLayout != VK_NULL_HANDLE, "Pipeline requires a descriptor set layout!");
+    DescriptorSetLayoutHandle = DescriptorSetLayout;
+
+    std::vector<VkShaderModule> ShaderModules;
+    std::vector<VkPipelineShaderStageCreateInfo> Stages;
+    ShaderModules.reserve(Desc.ShaderStages.size());
+    Stages.reserve(Desc.ShaderStages.size());
+
+    for (const auto& StageDesc : Desc.ShaderStages)
+    {
+        const auto Code = VulkanShader::ReadFile(StageDesc.Path);
+        VkShaderModule Module = VulkanShader::CreateShaderModule(m_Context.GetDevice()->GetLogicalDevice(), Code);
+        ShaderModules.push_back(Module);
+
+        VkPipelineShaderStageCreateInfo StageInfo {};
+        StageInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+        StageInfo.stage = ToVkStage(StageDesc.Stage);
+        StageInfo.module = Module;
+        StageInfo.pName = StageDesc.EntryPoint.c_str();
+        Stages.push_back(StageInfo);
+    }
 
     VkVertexInputBindingDescription BindingDescriptions = {
         .binding = 0,
@@ -79,7 +112,7 @@ void VulkanPipeline::Create(const PipelineCreateInfo& Info)
     DepthStencil.depthBoundsTestEnable = VK_FALSE;
     DepthStencil.stencilTestEnable = VK_FALSE;
 
-    std::vector<VkPipelineColorBlendAttachmentState> ColorBlendAttachments(Info.ColorAttachmentCount);
+    std::vector<VkPipelineColorBlendAttachmentState> ColorBlendAttachments(Desc.ColorAttachmentCount);
     for (auto& Attachment : ColorBlendAttachments)
     {
         Attachment = {};
@@ -106,28 +139,36 @@ void VulkanPipeline::Create(const PipelineCreateInfo& Info)
     DynamicState.dynamicStateCount = static_cast<uint32_t>(DynamicStates.size());
     DynamicState.pDynamicStates = DynamicStates.data();
 
-
-
+    std::vector<VkPushConstantRange> PushConstants;
+    PushConstants.reserve(Desc.PushConstants.size());
+    for (const auto& Range : Desc.PushConstants)
+    {
+        VkPushConstantRange VkRange {};
+        VkRange.stageFlags = ToVkStage(Range.Stage);
+        VkRange.offset = Range.Offset;
+        VkRange.size = Range.Size;
+        PushConstants.push_back(VkRange);
+    }
 
     VkPipelineLayoutCreateInfo PipelineLayoutInfo {};
     PipelineLayoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
     PipelineLayoutInfo.setLayoutCount = 1;
-    PipelineLayoutInfo.pSetLayouts = &DescriptorSetLayout;
-    PipelineLayoutInfo.pushConstantRangeCount = static_cast<uint32_t>(Info.PushConstantRanges.size());
-    PipelineLayoutInfo.pPushConstantRanges = Info.PushConstantRanges.data();
+    PipelineLayoutInfo.pSetLayouts = &DescriptorSetLayoutHandle;
+    PipelineLayoutInfo.pushConstantRangeCount = static_cast<uint32_t>(PushConstants.size());
+    PipelineLayoutInfo.pPushConstantRanges = PushConstants.data();
 
     auto PipelineLayoutResult =
         vkCreatePipelineLayout(m_Context.GetDevice()->GetLogicalDevice(), &PipelineLayoutInfo, nullptr, &PipelineLayout);
 
     JE_CORE_ASSERT(PipelineLayoutResult == VK_SUCCESS, "Failed to create pipeline layout!")
 
-    if (!Info.DebugName.empty())
-        m_Context.GetDevice()->GetDebug().SetObjectName(VK_OBJECT_TYPE_PIPELINE_LAYOUT, PipelineLayout, Info.DebugName + ".Layout");
+    if (!Desc.DebugName.empty())
+        m_Context.GetDevice()->GetDebug().SetObjectName(VK_OBJECT_TYPE_PIPELINE_LAYOUT, PipelineLayout, Desc.DebugName + ".Layout");
 
     VkGraphicsPipelineCreateInfo PipelineInfo {};
     PipelineInfo.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
-    PipelineInfo.stageCount = static_cast<uint32_t>(Info.VulkanShaderModules.size());
-    PipelineInfo.pStages = Info.VulkanShaderModules.data();
+    PipelineInfo.stageCount = static_cast<uint32_t>(Stages.size());
+    PipelineInfo.pStages = Stages.data();
     PipelineInfo.pVertexInputState = &VertexInputInfo;
     PipelineInfo.pInputAssemblyState = &InputAssembly;
     PipelineInfo.pViewportState = &ViewportState;
@@ -136,7 +177,7 @@ void VulkanPipeline::Create(const PipelineCreateInfo& Info)
     PipelineInfo.pColorBlendState = &ColorBlending;
     PipelineInfo.pDynamicState = &DynamicState;
     PipelineInfo.layout = PipelineLayout;
-    PipelineInfo.renderPass = Info.RenderPass;
+    PipelineInfo.renderPass = RenderPass;
     PipelineInfo.subpass = 0;
     PipelineInfo.pDepthStencilState = &DepthStencil;
     PipelineInfo.basePipelineHandle = VK_NULL_HANDLE;
@@ -146,19 +187,24 @@ void VulkanPipeline::Create(const PipelineCreateInfo& Info)
 
     JE_CORE_ASSERT(Result == VK_SUCCESS, "Failed to create graphics pipeline!")
 
-    if (!Info.DebugName.empty())
-        m_Context.GetDevice()->GetDebug().SetObjectName(VK_OBJECT_TYPE_PIPELINE, Pipeline, Info.DebugName);
+    if (!Desc.DebugName.empty())
+        m_Context.GetDevice()->GetDebug().SetObjectName(VK_OBJECT_TYPE_PIPELINE, Pipeline, Desc.DebugName);
+
+    for (auto Module : ShaderModules)
+        vkDestroyShaderModule(m_Context.GetDevice()->GetLogicalDevice(), Module, nullptr);
 }
 
 void VulkanPipeline::Shutdown()
 {
     const VkDevice Device = m_Context.GetDevice()->GetLogicalDevice();
-    vkDestroyPipeline(Device, Pipeline, nullptr);
-    vkDestroyPipelineLayout(Device, PipelineLayout, nullptr);
+    if (Pipeline != VK_NULL_HANDLE)
+        vkDestroyPipeline(Device, Pipeline, nullptr);
+    if (PipelineLayout != VK_NULL_HANDLE)
+        vkDestroyPipelineLayout(Device, PipelineLayout, nullptr);
 
     Pipeline = VK_NULL_HANDLE;
     PipelineLayout = VK_NULL_HANDLE;
-    DescriptorSetLayout = VK_NULL_HANDLE; // borrowed, not owned
+    DescriptorSetLayoutHandle = VK_NULL_HANDLE; // borrowed, not owned
 }
 
 void VulkanPipeline::Bind(VkCommandBuffer CommandBuffer)
@@ -167,7 +213,7 @@ void VulkanPipeline::Bind(VkCommandBuffer CommandBuffer)
 }
 VkDescriptorSetLayout& VulkanPipeline::GetDescriptorSetLayout()
 {
-    return DescriptorSetLayout;
+    return DescriptorSetLayoutHandle;
 }
 VkPipelineLayout& VulkanPipeline::GetPipelineLayout()
 {

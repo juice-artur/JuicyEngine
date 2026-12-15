@@ -1,18 +1,39 @@
 #pragma once
 
-#include <vulkan/vulkan.h>
+#include <cstdint>
 #include <string>
 #include <vector>
 
 namespace JuicyEngine
 {
-struct PipelineCreateInfo
+
+enum class ShaderStage : uint8_t
 {
-    VkRenderPass RenderPass = VK_NULL_HANDLE;
-    std::vector<VkPipelineShaderStageCreateInfo> VulkanShaderModules;
-    uint32_t ColorAttachmentCount = 1;
-    std::vector<VkPushConstantRange> PushConstantRanges;
-    VkDescriptorSetLayout DescriptorSetLayout = VK_NULL_HANDLE;
-    std::string DebugName;
+    Vertex = 0,
+    Fragment,
+    Compute
 };
+
+struct ShaderStageDesc
+{
+    ShaderStage Stage = ShaderStage::Vertex;
+    std::string Path;
+    std::string EntryPoint = "main";
+};
+
+struct PushConstantRangeDesc
+{
+    ShaderStage Stage = ShaderStage::Vertex;
+    uint32_t Offset = 0;
+    uint32_t Size = 0;
+};
+
+struct GraphicsPipelineDesc
+{
+    std::string DebugName;
+    std::vector<ShaderStageDesc> ShaderStages;
+    uint32_t ColorAttachmentCount = 1;
+    std::vector<PushConstantRangeDesc> PushConstants;
+};
+
 } // namespace JuicyEngine

@@ -21,7 +21,7 @@ endif()
 # Generate compile_commands.json
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-option(JE_ENABLE_GPU_DEBUG_INFO "Enable GPU resource names and command labels" OFF)
+option(JE_ENABLE_GPU_DEBUG_INFO "Enable GPU resource names and command labels" ON)
 
 # Projects
 add_subdirectory(JuicyEngine)

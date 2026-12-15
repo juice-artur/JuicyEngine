@@ -19,22 +19,33 @@ VulkanMesh::VulkanMesh(VulkanContext& Context,
 
     const std::string NamePrefix = m_Name.empty() ? "Mesh" : "Mesh." + m_Name;
 
-    m_VertexBuffer = std::make_shared<VulkanVertexBuffer>(m_Context, Data.Vertices, NamePrefix + ".VertexBuffer");
-    m_IndexBuffer = std::make_shared<VulkanIndexBuffer>(m_Context, Data.Indices, NamePrefix + ".IndexBuffer");
+    BufferDesc VertexDesc {};
+    VertexDesc.Size = Data.Vertices.size() * sizeof(Vertex);
+    VertexDesc.DebugName = NamePrefix + ".VertexBuffer";
+    m_VertexBuffer = std::make_shared<VulkanVertexBuffer>(m_Context, Data.Vertices, VertexDesc);
+
+    BufferDesc IndexDesc {};
+    IndexDesc.Size = Data.Indices.size() * sizeof(uint32_t);
+    IndexDesc.DebugName = NamePrefix + ".IndexBuffer";
+    m_IndexBuffer = std::make_shared<VulkanIndexBuffer>(m_Context, Data.Indices, IndexDesc);
 
     if (Data.BaseColorTexture.Valid())
     {
-        m_Texture = std::make_shared<VulkanTexture2D>(m_Context,
-                                                       Data.BaseColorTexture.Pixels.data(),
-                                                      Data.BaseColorTexture.Width,
-                                                      Data.BaseColorTexture.Height,
-                                                      NamePrefix + ".BaseColor");
+        TextureDesc TexDesc {};
+        TexDesc.Width = static_cast<uint32_t>(Data.BaseColorTexture.Width);
+        TexDesc.Height = static_cast<uint32_t>(Data.BaseColorTexture.Height);
+        TexDesc.DebugName = NamePrefix + ".BaseColor";
+        m_Texture = std::make_shared<VulkanTexture2D>(m_Context, TexDesc, Data.BaseColorTexture.Pixels.data());
     }
     else
     {
         // fallback: 1x1 white texture
         constexpr uint8_t WhitePixel[4] = {255, 255, 255, 255};
-        m_Texture = std::make_shared<VulkanTexture2D>(m_Context, WhitePixel, 1, 1, NamePrefix + ".FallbackWhite");
+        TextureDesc TexDesc {};
+        TexDesc.Width = 1;
+        TexDesc.Height = 1;
+        TexDesc.DebugName = NamePrefix + ".FallbackWhite";
+        m_Texture = std::make_shared<VulkanTexture2D>(m_Context, TexDesc, WhitePixel);
     }
 
     CreateInstanceResources(Layout, FrameCount);
@@ -63,8 +74,12 @@ void VulkanMesh::CreateInstanceResources(VkDescriptorSetLayout Layout, uint32_t 
     m_UniformBuffers.reserve(FrameCount);
     const std::string NamePrefix = m_Name.empty() ? "Mesh" : "Mesh." + m_Name;
     for (uint32_t Frame = 0; Frame < FrameCount; ++Frame)
-        m_UniformBuffers.push_back(std::make_unique<VulkanUniformBuffer>(m_Context, static_cast<int>(sizeof(UniformBufferObject)),
-                                                                         NamePrefix + ".UBO[" + std::to_string(Frame) + "]"));
+    {
+        BufferDesc UboDesc {};
+        UboDesc.Size = sizeof(UniformBufferObject);
+        UboDesc.DebugName = NamePrefix + ".UBO[" + std::to_string(Frame) + "]";
+        m_UniformBuffers.push_back(std::make_unique<VulkanUniformBuffer>(m_Context, UboDesc));
+    }
 
     const std::vector<VkDescriptorSetLayout> Layouts(FrameCount, Layout);
     m_DescriptorSets.resize(FrameCount);

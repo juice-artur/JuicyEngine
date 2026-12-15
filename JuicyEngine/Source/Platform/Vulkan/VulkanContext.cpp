@@ -66,12 +66,28 @@ void VulkanContext::Init(void* Window)
     CreateViewportGraphicsPipeline();
     CreateSyncObjects();
 
-    VertexBuffer = std::make_unique<VulkanVertexBuffer>(*this, Vertices, "Fallback.VertexBuffer");
-    IndexBuffer = std::make_unique<VulkanIndexBuffer>(*this, Indices, "Fallback.IndexBuffer");
+    BufferDesc VertexDesc {};
+    VertexDesc.Size = Vertices.size() * sizeof(Vertex);
+    VertexDesc.DebugName = "Fallback.VertexBuffer";
+    VertexBuffer = std::make_unique<VulkanVertexBuffer>(*this, Vertices, VertexDesc);
+
+    BufferDesc IndexDesc {};
+    IndexDesc.Size = Indices.size() * sizeof(uint16_t);
+    IndexDesc.DebugName = "Fallback.IndexBuffer";
+    IndexBuffer = std::make_unique<VulkanIndexBuffer>(*this, Indices, IndexDesc);
+
     for (uint32_t i = 0; i < FallbackUniformBuffers.size(); ++i)
-        FallbackUniformBuffers[i] = std::make_unique<VulkanUniformBuffer>(*this, static_cast<int>(sizeof(UniformBufferObject)),
-                                                                          "Fallback.UBO[" + std::to_string(i) + "]");
-    Texture = std::make_unique<VulkanTexture2D>(*this, "Assets/Textures/statue.jpg", "Fallback.Texture(statue.jpg)");
+    {
+        BufferDesc UboDesc {};
+        UboDesc.Size = sizeof(UniformBufferObject);
+        UboDesc.DebugName = "Fallback.UBO[" + std::to_string(i) + "]";
+        FallbackUniformBuffers[i] = std::make_unique<VulkanUniformBuffer>(*this, UboDesc);
+    }
+
+    TextureFileDesc TexDesc {};
+    TexDesc.Path = "Assets/Textures/statue.jpg";
+    TexDesc.DebugName = "Fallback.Texture(statue.jpg)";
+    Texture = std::make_unique<VulkanTexture2D>(*this, TexDesc);
 
     CreateDescriptorPool();
     CreateDescriptorSets();
@@ -275,33 +291,15 @@ VulkanContext::~VulkanContext() {}
 
 void VulkanContext::CreateGraphicsPipeline()
 {
-    auto VertShaderCode = VulkanShader::ReadFile("Assets/Shaders/vert.spv");
-    auto FragShaderCode = VulkanShader::ReadFile("Assets/Shaders/frag.spv");
+    GraphicsPipelineDesc Desc {};
+    Desc.DebugName = "Main.GraphicsPipeline";
+    Desc.ShaderStages = {
+        {ShaderStage::Vertex, "Assets/Shaders/vert.spv"},
+        {ShaderStage::Fragment, "Assets/Shaders/frag.spv"},
+    };
+    Desc.ColorAttachmentCount = 1;
 
-    VkShaderModule VertShaderModule = VulkanShader::CreateShaderModule(GetDevice()->GetLogicalDevice(), VertShaderCode);
-    VkShaderModule FragShaderModule = VulkanShader::CreateShaderModule(GetDevice()->GetLogicalDevice(), FragShaderCode);
-
-    VkPipelineShaderStageCreateInfo VertShaderStageInfo {};
-    VertShaderStageInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-    VertShaderStageInfo.stage = VK_SHADER_STAGE_VERTEX_BIT;
-    VertShaderStageInfo.module = VertShaderModule;
-    VertShaderStageInfo.pName = "main";
-
-    VkPipelineShaderStageCreateInfo fragShaderStageInfo {};
-    fragShaderStageInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-    fragShaderStageInfo.stage = VK_SHADER_STAGE_FRAGMENT_BIT;
-    fragShaderStageInfo.module = FragShaderModule;
-    fragShaderStageInfo.pName = "main";
-
-    PipelineCreateInfo Info = {};
-    Info.DescriptorSetLayout = m_SceneDescriptorSetLayout;
-    Info.RenderPass = RenderPass->GetVulkanRenderPass();
-    Info.VulkanShaderModules = std::vector {VertShaderStageInfo, fragShaderStageInfo};
-    Info.DebugName = "Main.GraphicsPipeline";
-    GraphicsPipeline.Create(Info);
-
-    vkDestroyShaderModule(GetDevice()->GetLogicalDevice(), FragShaderModule, nullptr);
-    vkDestroyShaderModule(GetDevice()->GetLogicalDevice(), VertShaderModule, nullptr);
+    GraphicsPipeline.Create(Desc, RenderPass->GetVulkanRenderPass(), m_SceneDescriptorSetLayout);
 }
 
 void VulkanContext::CreateViewportGraphicsPipeline()
@@ -309,36 +307,16 @@ void VulkanContext::CreateViewportGraphicsPipeline()
     if (!m_ViewportRT)
         return;
 
-    auto VertShaderCode = VulkanShader::ReadFile("Assets/Shaders/vert.spv");
-    auto FragShaderCode = VulkanShader::ReadFile("Assets/Shaders/frag_viewport.spv");
+    GraphicsPipelineDesc Desc {};
+    Desc.DebugName = "Viewport.GraphicsPipeline";
+    Desc.ShaderStages = {
+        {ShaderStage::Vertex, "Assets/Shaders/vert.spv"},
+        {ShaderStage::Fragment, "Assets/Shaders/frag_viewport.spv"},
+    };
+    Desc.ColorAttachmentCount = 2;
+    Desc.PushConstants = {{ShaderStage::Fragment, 0, static_cast<uint32_t>(sizeof(uint32_t))}};
 
-    VkShaderModule VertShaderModule = VulkanShader::CreateShaderModule(GetDevice()->GetLogicalDevice(), VertShaderCode);
-    VkShaderModule FragShaderModule = VulkanShader::CreateShaderModule(GetDevice()->GetLogicalDevice(), FragShaderCode);
-
-    VkPipelineShaderStageCreateInfo VertShaderStageInfo {};
-    VertShaderStageInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-    VertShaderStageInfo.stage = VK_SHADER_STAGE_VERTEX_BIT;
-    VertShaderStageInfo.module = VertShaderModule;
-    VertShaderStageInfo.pName = "main";
-
-    VkPipelineShaderStageCreateInfo fragShaderStageInfo {};
-    fragShaderStageInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-    fragShaderStageInfo.stage = VK_SHADER_STAGE_FRAGMENT_BIT;
-    fragShaderStageInfo.module = FragShaderModule;
-    fragShaderStageInfo.pName = "main";
-
-    PipelineCreateInfo Info = {};
-    Info.RenderPass = m_ViewportRT->GetRenderPass();
-    Info.DescriptorSetLayout = m_SceneDescriptorSetLayout;
-    Info.VulkanShaderModules = std::vector {VertShaderStageInfo, fragShaderStageInfo};
-    Info.ColorAttachmentCount = 2;
-    Info.PushConstantRanges = {
-        {VK_SHADER_STAGE_FRAGMENT_BIT, 0, static_cast<uint32_t>(sizeof(uint32_t))}};
-    Info.DebugName = "Viewport.GraphicsPipeline";
-    ViewportGraphicsPipeline.Create(Info);
-
-    vkDestroyShaderModule(GetDevice()->GetLogicalDevice(), FragShaderModule, nullptr);
-    vkDestroyShaderModule(GetDevice()->GetLogicalDevice(), VertShaderModule, nullptr);
+    ViewportGraphicsPipeline.Create(Desc, m_ViewportRT->GetRenderPass(), m_SceneDescriptorSetLayout);
 }
 
 void VulkanContext::CreateImGuiRenderPass()
