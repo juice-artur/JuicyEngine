@@ -4,41 +4,99 @@
 
 #include <entt/entt.hpp>
 
-#include <filesystem>
+#include <string>
+#include <utility>
 #include <vector>
 
 namespace JuicyEngine
 {
 
-class MeshLibrary;
-
 class Scene
 {
 public:
-    entt::entity ImportMesh(MeshLibrary& Meshes, const std::filesystem::path& Path);
-    entt::entity DuplicateEntity(MeshLibrary& Meshes, entt::entity Source);
-    bool DestroyEntity(MeshLibrary& Meshes, entt::entity Entity);
-    std::vector<entt::entity> GetEntities() const;
+    entt::entity CreateEntity(std::string Name = "Empty Entity");
+    bool DestroyEntity(entt::entity Entity);
 
-    void Clear(MeshLibrary& Meshes);
+    entt::entity DuplicateEntity(entt::entity Source);
+
+    std::vector<entt::entity> GetEntities() const;
+    std::size_t GetEntityCount() const;
+
+    void Clear();
 
     bool IsValid(entt::entity Entity) const;
 
-    entt::entity FindEntityByMeshIndex(std::size_t MeshIndex) const;
+    template<typename T, typename... Args>
+    T& AddComponent(entt::entity Entity, Args&&... args)
+    {
+        return m_Registry.emplace<T>(Entity, std::forward<Args>(args)...);
+    }
+
+    template<typename T>
+    bool HasComponent(entt::entity Entity) const
+    {
+        return IsValid(Entity) && m_Registry.all_of<T>(Entity);
+    }
+
+    template<typename T>
+    T& GetComponent(entt::entity Entity)
+    {
+        return m_Registry.get<T>(Entity);
+    }
+
+    template<typename T>
+    const T& GetComponent(entt::entity Entity) const
+    {
+        return m_Registry.get<T>(Entity);
+    }
+
+    template<typename T>
+    T* TryGetComponent(entt::entity Entity)
+    {
+        return IsValid(Entity) ? m_Registry.try_get<T>(Entity) : nullptr;
+    }
+
+    template<typename T>
+    const T* TryGetComponent(entt::entity Entity) const
+    {
+        return IsValid(Entity) ? m_Registry.try_get<T>(Entity) : nullptr;
+    }
+
+    template<typename T>
+    void RemoveComponent(entt::entity Entity)
+    {
+        if (IsValid(Entity))
+            m_Registry.remove<T>(Entity);
+    }
 
     TagComponent& GetTag(entt::entity Entity);
+    const TagComponent& GetTag(entt::entity Entity) const;
+
     TransformComponent& GetTransform(entt::entity Entity);
+    const TransformComponent& GetTransform(entt::entity Entity) const;
 
-    void SyncTransforms(MeshLibrary& Meshes);
+    const MeshRendererComponent* TryGetMeshRenderer(entt::entity Entity) const;
 
-    std::size_t GetEntityCount() const;
+    template<typename... Components, typename Func>
+    void ForEach(Func&& fn)
+    {
+        auto View = m_Registry.view<Components...>();
+        for (const entt::entity Entity : View)
+            fn(Entity, View.template get<Components>(Entity)...);
+    }
 
-private:
-    entt::entity CreateMeshEntity(std::size_t MeshIndex, std::string Name, const glm::mat4& Transform);
+    template<typename... Components, typename Func>
+    void ForEach(Func&& fn) const
+    {
+        auto View = m_Registry.view<Components...>();
+        for (const entt::entity Entity : View)
+            fn(Entity, View.template get<Components>(Entity)...);
+    }
 
 private:
     entt::registry m_Registry;
-    std::vector<entt::entity> m_MeshEntities;
+
+    std::vector<entt::entity> m_Entities;
 };
 
 } // namespace JuicyEngine

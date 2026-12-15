@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
+#include <limits>
 #include <string>
 
 #include <glm/mat4x4.hpp>
@@ -20,7 +22,10 @@ struct TransformComponent
 
 struct MeshRendererComponent
 {
-    std::size_t MeshIndex = 0;
+    using MeshHandle = std::size_t;
+    static constexpr MeshHandle InvalidMesh = (std::numeric_limits<MeshHandle>::max)();
+
+    MeshHandle MeshHandleValue = InvalidMesh;
 };
 
-} // names
+} // namespace JuicyEngine

@@ -1,7 +1,12 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
 #include <memory>
+#include <string>
+#include <vector>
 
 #define GLM_FORCE_RADIANS
 #define GLM_FORCE_DEPTH_ZERO_TO_ONE
@@ -13,16 +18,12 @@
 #include "VulkanRenderTarget.h"
 #include "VulkanSwapChain.h"
 #include "VulkanTexture2D.h"
+#include "VulkanMesh.h"
 #include "Renderer/GraphicsContext.h"
 #include "Renderer/Mesh.h"
 #include "Renderer/MeshLibrary.h"
 #include "Renderer/Viewport.h"
 #include "vulkan/vulkan.h"
-#include <filesystem>
-#include <cstdint>
-#include <string>
-#include "VulkanMesh.h"
-
 
 namespace JuicyEngine
 {
@@ -51,26 +52,18 @@ public:
     virtual void Resize(uint32_t Width, uint32_t Height) override;
     virtual ViewportSize GetSize() const override;
     virtual uint64_t GetTextureID() const override;
-    int32_t PickObject(int32_t X, int32_t Y);
+    int32_t PickObject(int32_t X, int32_t Y) override;
 
-    // MeshLibrary
-    virtual bool LoadFromFile(const std::filesystem::path& Path) override;
-    void ClearMeshes() override;
-    std::size_t GetMeshCount() const override;
-    std::size_t GetMeshSlotCount() const override { return m_Meshes.size(); }
-    bool IsMeshValid(std::size_t Index) const override;
-    std::optional<std::size_t> DuplicateMesh(std::size_t Index) override;
-    bool RemoveMesh(std::size_t Index) override;
-    virtual glm::mat4 GetMeshTransform(std::size_t Index) const override;
-    virtual void SetMeshTransform(std::size_t Index, const glm::mat4& Transform) override;
-
-    std::string GetMeshName(std::size_t Index) const override
-    {
-        if (!IsMeshValid(Index))
-            return {};
-
-        return m_Meshes[Index]->GetName();
-    }
+    // MeshLibrary (renderer-owned resources)
+    virtual MeshHandle ImportMesh(const std::filesystem::path& Path) override;
+    virtual MeshHandle DuplicateMesh(MeshHandle Handle) override;
+    virtual bool RemoveMesh(MeshHandle Handle) override;
+    virtual void ClearMeshes() override;
+    virtual std::size_t GetMeshCount() const override;
+    virtual bool IsMeshValid(MeshHandle Handle) const override;
+    virtual std::string GetMeshName(MeshHandle Handle) const override;
+    virtual glm::mat4 GetMeshTransform(MeshHandle Handle) const override;
+    virtual void SetMeshTransform(MeshHandle Handle, const glm::mat4& Transform) override;
 
     void SetCamera(const Camera& Camera);
 
@@ -97,8 +90,6 @@ public:
     void ResizeViewportFramebuffer(uint32_t Width, uint32_t Height);
     void DestroyViewportFramebuffer();
     VkExtent2D GetViewportSize() const;
-    
-    bool LoadMeshFromFile(const std::filesystem::path& Path);
 
 private:
     void CreateGraphicsPipeline();
@@ -106,7 +97,6 @@ private:
 
     void CreateSceneDescriptorSetLayout();
     void DestroySceneDescriptorSetLayout();
-
 
     void CreateImGuiRenderPass();
     void CreateImGuiFramebuffers();
@@ -122,8 +112,7 @@ private:
     void CreateDescriptorSets();
 
     void CreateDepthResources();
-    VkFormat
-    FindSupportedFormat(const std::vector<VkFormat>& Candidates, VkImageTiling Tiling, VkFormatFeatureFlags Features);
+    VkFormat FindSupportedFormat(const std::vector<VkFormat>& Candidates, VkImageTiling Tiling, VkFormatFeatureFlags Features);
 
 private:
     VulkanDeviceManager* m_DeviceManager = nullptr;

@@ -703,11 +703,6 @@ uint64_t VulkanContext::GetTextureID() const
     return reinterpret_cast<uint64_t>(GetViewportDescriptorSet());
 }
 
-bool VulkanContext::LoadFromFile(const std::filesystem::path& Path)
-{
-    return LoadMeshFromFile(Path);
-}
-
 void VulkanContext::DestroyViewportFramebuffer()
 {
     m_PickingValid = false;
@@ -844,36 +839,54 @@ int32_t VulkanContext::PickObject(int32_t X, int32_t Y)
         return -1;
 
     const uint32_t MeshIndex = ObjectID - 1;
-    if (!IsMeshValid(MeshIndex))
+    if (!IsMeshValid(static_cast<MeshHandle>(MeshIndex)))
         return -1;
 
     return static_cast<int32_t>(MeshIndex);
 }
 
 
-bool VulkanContext::LoadMeshFromFile(const std::filesystem::path& Path)
+MeshLibrary::MeshHandle VulkanContext::ImportMesh(const std::filesystem::path& Path)
 {
     if (GetMeshCount() >= MAX_MESHES)
     {
         JE_CORE_WARN("Cannot load mesh '{0}': scene limit of {1} meshes reached", Path.string(), MAX_MESHES);
-        return false;
+        return InvalidMesh;
     }
-
-    if (m_Meshes.size() >= static_cast<std::size_t>(std::numeric_limits<int32_t>::max()))
-        return false;
 
     auto Data = GLTFMeshLoader::Load(Path);
     if (!Data)
-        return false;
+        return InvalidMesh;
 
     auto Mesh = std::make_unique<VulkanMesh>(*this, *Data, DescriptorPool,
                                              m_SceneDescriptorSetLayout, MAX_FRAMES_IN_FLIGHT);
     if (!Mesh->IsValid())
-        return false;
+        return InvalidMesh;
 
-    m_Meshes.push_back(std::move(Mesh));
+    // Reuse a freed slot to keep handles compact.
+    std::size_t Handle = m_Meshes.size();
+    for (std::size_t i = 0; i < m_Meshes.size(); ++i)
+    {
+        if (m_Meshes[i] == nullptr)
+        {
+            Handle = i;
+            break;
+        }
+    }
+
+    if (Handle == m_Meshes.size())
+    {
+        if (m_Meshes.size() >= static_cast<std::size_t>(std::numeric_limits<int32_t>::max()))
+            return InvalidMesh;
+        m_Meshes.push_back(std::move(Mesh));
+    }
+    else
+    {
+        m_Meshes[Handle] = std::move(Mesh);
+    }
+
     m_PickingValid = false;
-    return true;
+    return Handle;
 }
 
 std::size_t VulkanContext::GetMeshCount() const
@@ -883,37 +896,53 @@ std::size_t VulkanContext::GetMeshCount() const
         [](const auto& Mesh) { return Mesh != nullptr; }));
 }
 
-bool VulkanContext::IsMeshValid(std::size_t Index) const
+bool VulkanContext::IsMeshValid(MeshHandle Handle) const
 {
-    return Index < m_Meshes.size() && m_Meshes[Index] != nullptr;
+    return Handle != InvalidMesh && Handle < m_Meshes.size() && m_Meshes[Handle] != nullptr;
 }
 
-std::optional<std::size_t> VulkanContext::DuplicateMesh(std::size_t Index)
+MeshLibrary::MeshHandle VulkanContext::DuplicateMesh(MeshHandle Handle)
 {
-    if (!IsMeshValid(Index) || GetMeshCount() >= MAX_MESHES ||
-        m_Meshes.size() >= static_cast<std::size_t>(std::numeric_limits<int32_t>::max()))
-    {
-        return std::nullopt;
-    }
+    if (!IsMeshValid(Handle) || GetMeshCount() >= MAX_MESHES)
+        return InvalidMesh;
 
     auto Copy = std::make_unique<VulkanMesh>(
-        *m_Meshes[Index], DescriptorPool, m_SceneDescriptorSetLayout, MAX_FRAMES_IN_FLIGHT);
+        *m_Meshes[Handle], DescriptorPool, m_SceneDescriptorSetLayout, MAX_FRAMES_IN_FLIGHT);
     if (!Copy->IsValid())
-        return std::nullopt;
+        return InvalidMesh;
 
-    const auto NewIndex = m_Meshes.size();
-    m_Meshes.push_back(std::move(Copy));
+    std::size_t NewHandle = m_Meshes.size();
+    for (std::size_t i = 0; i < m_Meshes.size(); ++i)
+    {
+        if (m_Meshes[i] == nullptr)
+        {
+            NewHandle = i;
+            break;
+        }
+    }
+
+    if (NewHandle == m_Meshes.size())
+    {
+        if (m_Meshes.size() >= static_cast<std::size_t>(std::numeric_limits<int32_t>::max()))
+            return InvalidMesh;
+        m_Meshes.push_back(std::move(Copy));
+    }
+    else
+    {
+        m_Meshes[NewHandle] = std::move(Copy);
+    }
+
     m_PickingValid = false;
-    return NewIndex;
+    return NewHandle;
 }
 
-bool VulkanContext::RemoveMesh(std::size_t Index)
+bool VulkanContext::RemoveMesh(MeshHandle Handle)
 {
-    if (!IsMeshValid(Index))
+    if (!IsMeshValid(Handle))
         return false;
 
     WaitIdle();
-    m_Meshes[Index].reset();
+    m_Meshes[Handle].reset();
     m_PickingValid = false;
     return true;
 }
@@ -927,6 +956,13 @@ void VulkanContext::ClearMeshes()
 
     WaitIdle();
     m_Meshes.clear();
+}
+
+std::string VulkanContext::GetMeshName(MeshHandle Handle) const
+{
+    if (!IsMeshValid(Handle))
+        return {};
+    return m_Meshes[Handle]->GetName();
 }
 
 void VulkanContext::CreateSceneDescriptorSetLayout()
@@ -964,18 +1000,16 @@ void VulkanContext::DestroySceneDescriptorSetLayout()
     }
 }
 
-glm::mat4 VulkanContext::GetMeshTransform(std::size_t Index) const
+glm::mat4 VulkanContext::GetMeshTransform(MeshHandle Handle) const
 {
-    JE_CORE_ASSERT(IsMeshValid(Index), "Invalid mesh slot")
-    return m_Meshes.at(Index)->GetTransform();
+    JE_CORE_ASSERT(IsMeshValid(Handle), "Invalid mesh handle")
+    return m_Meshes.at(Handle)->GetTransform();
 }
 
-void VulkanContext::SetMeshTransform(
-    std::size_t Index,
-    const glm::mat4& Transform)
+void VulkanContext::SetMeshTransform(MeshHandle Handle, const glm::mat4& Transform)
 {
-    JE_CORE_ASSERT(IsMeshValid(Index), "Invalid mesh slot")
-    m_Meshes.at(Index)->SetTransform(Transform);
+    JE_CORE_ASSERT(IsMeshValid(Handle), "Invalid mesh handle")
+    m_Meshes.at(Handle)->SetTransform(Transform);
 }
 
 } // namespace JuicyEngine

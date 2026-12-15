@@ -1,103 +1,63 @@
 #include "jepch.h"
 #include "Scene/Scene.h"
 
-#include "Renderer/MeshLibrary.h"
-#include "Core/Assert.h"
-
 #include <algorithm>
 #include <utility>
 
 namespace JuicyEngine
 {
 
-entt::entity Scene::ImportMesh(
-    MeshLibrary& Meshes,
-    const std::filesystem::path& Path)
+entt::entity Scene::CreateEntity(std::string Name)
 {
-    const std::size_t MeshIndex = Meshes.GetMeshSlotCount();
-
-    if (!Meshes.LoadFromFile(Path))
-        return entt::null;
-
-    return CreateMeshEntity(
-        MeshIndex, Meshes.GetMeshName(MeshIndex), Meshes.GetMeshTransform(MeshIndex));
-}
-
-entt::entity Scene::CreateMeshEntity(
-    std::size_t MeshIndex, std::string Name, const glm::mat4& Transform)
-{
-    if (MeshIndex >= m_MeshEntities.size())
-        m_MeshEntities.resize(MeshIndex + 1, entt::null);
-
-    JE_CORE_ASSERT(m_MeshEntities[MeshIndex] == entt::null, "Mesh slot already has an entity")
-
     const entt::entity Entity = m_Registry.create();
-
-    m_Registry.emplace<TagComponent>(
-        Entity,
-        std::move(Name));
-
-    m_Registry.emplace<TransformComponent>(
-        Entity,
-        Transform);
-
-    m_Registry.emplace<MeshRendererComponent>(
-        Entity,
-        MeshIndex);
-
-    m_MeshEntities[MeshIndex] = Entity;
-
+    m_Registry.emplace<TagComponent>(Entity, std::move(Name));
+    m_Registry.emplace<TransformComponent>(Entity);
+    m_Entities.push_back(Entity);
     return Entity;
 }
 
-entt::entity Scene::DuplicateEntity(MeshLibrary& Meshes, entt::entity Source)
-{
-    if (!IsValid(Source))
-        return entt::null;
-
-    const auto Tag = m_Registry.get<TagComponent>(Source);
-    const auto Transform = m_Registry.get<TransformComponent>(Source);
-    const auto Renderer = m_Registry.get<MeshRendererComponent>(Source);
-    const auto MeshIndex = Meshes.DuplicateMesh(Renderer.MeshIndex);
-    if (!MeshIndex)
-        return entt::null;
-
-    Meshes.SetMeshTransform(*MeshIndex, Transform.Matrix);
-    return CreateMeshEntity(*MeshIndex, Tag.Name + " Copy", Transform.Matrix);
-}
-
-bool Scene::DestroyEntity(MeshLibrary& Meshes, entt::entity Entity)
+bool Scene::DestroyEntity(entt::entity Entity)
 {
     if (!IsValid(Entity))
         return false;
 
-    const auto MeshIndex = m_Registry.get<MeshRendererComponent>(Entity).MeshIndex;
-    if (!Meshes.RemoveMesh(MeshIndex))
-        return false;
-
-    m_MeshEntities[MeshIndex] = entt::null;
+    m_Entities.erase(std::remove(m_Entities.begin(), m_Entities.end(), Entity), m_Entities.end());
     m_Registry.destroy(Entity);
     return true;
 }
 
-std::vector<entt::entity> Scene::GetEntities() const
+entt::entity Scene::DuplicateEntity(entt::entity Source)
 {
-    std::vector<entt::entity> Entities;
-    Entities.reserve(GetEntityCount());
-    for (const auto Entity : m_MeshEntities)
-    {
-        if (IsValid(Entity))
-            Entities.push_back(Entity);
-    }
-    return Entities;
+    if (!IsValid(Source))
+        return entt::null;
+
+    const std::string Name = GetTag(Source).Name + " Copy";
+    const glm::mat4 Transform = GetTransform(Source).Matrix;
+    const auto* Renderer = m_Registry.try_get<MeshRendererComponent>(Source);
+
+    const entt::entity Copy = CreateEntity(Name);
+    GetTransform(Copy).Matrix = Transform;
+
+    if (Renderer != nullptr)
+        m_Registry.emplace<MeshRendererComponent>(Copy, *Renderer);
+
+    return Copy;
 }
 
-void Scene::Clear(MeshLibrary& Meshes)
+std::vector<entt::entity> Scene::GetEntities() const
 {
-    Meshes.ClearMeshes();
+    return m_Entities;
+}
 
+std::size_t Scene::GetEntityCount() const
+{
+    return m_Entities.size();
+}
+
+void Scene::Clear()
+{
     m_Registry.clear();
-    m_MeshEntities.clear();
+    m_Entities.clear();
 }
 
 bool Scene::IsValid(entt::entity Entity) const
@@ -105,17 +65,12 @@ bool Scene::IsValid(entt::entity Entity) const
     return m_Registry.valid(Entity);
 }
 
-entt::entity Scene::FindEntityByMeshIndex(std::size_t MeshIndex) const
+TagComponent& Scene::GetTag(entt::entity Entity)
 {
-    if (MeshIndex >= m_MeshEntities.size())
-        return entt::null;
-
-    const entt::entity Entity = m_MeshEntities[MeshIndex];
-
-    return IsValid(Entity) ? Entity : entt::null;
+    return m_Registry.get<TagComponent>(Entity);
 }
 
-TagComponent& Scene::GetTag(entt::entity Entity)
+const TagComponent& Scene::GetTag(entt::entity Entity) const
 {
     return m_Registry.get<TagComponent>(Entity);
 }
@@ -125,30 +80,17 @@ TransformComponent& Scene::GetTransform(entt::entity Entity)
     return m_Registry.get<TransformComponent>(Entity);
 }
 
-void Scene::SyncTransforms(MeshLibrary& Meshes)
+const TransformComponent& Scene::GetTransform(entt::entity Entity) const
 {
-    auto View =
-        m_Registry.view<TransformComponent, MeshRendererComponent>();
-
-    for (const entt::entity Entity : View)
-    {
-        const auto& Transform =
-            View.get<TransformComponent>(Entity);
-
-        const auto& Renderer =
-            View.get<MeshRendererComponent>(Entity);
-
-        Meshes.SetMeshTransform(
-            Renderer.MeshIndex,
-            Transform.Matrix);
-    }
+    return m_Registry.get<TransformComponent>(Entity);
 }
 
-std::size_t Scene::GetEntityCount() const
+const MeshRendererComponent* Scene::TryGetMeshRenderer(entt::entity Entity) const
 {
-    return static_cast<std::size_t>(std::count_if(
-        m_MeshEntities.begin(), m_MeshEntities.end(),
-        [this](entt::entity Entity) { return IsValid(Entity); }));
+    if (!IsValid(Entity))
+        return nullptr;
+
+    return m_Registry.try_get<MeshRendererComponent>(Entity);
 }
 
 } // namespace JuicyEngine

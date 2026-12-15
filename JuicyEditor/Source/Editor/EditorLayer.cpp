@@ -27,19 +27,33 @@ namespace JuicyEngine
 
 namespace
 {
+struct PendingMeshImport
+{
+    std::filesystem::path Path;
+    entt::entity Target = entt::null;
+};
+
 std::mutex g_PendingMeshPathsMutex;
-std::vector<std::filesystem::path> g_PendingMeshPaths;
+std::vector<PendingMeshImport> g_PendingMeshImports;
 std::string g_MeshStatus = "No meshes loaded";
 
-void SDLCALL OnMeshFilesSelected(void*, const char* const* Files, int)
+void SDLCALL OnMeshFilesSelected(void* UserData, const char* const* Files, int)
 {
+    entt::entity Target = entt::null;
+    if (UserData != nullptr)
+    {
+        auto* TargetPtr = static_cast<entt::entity*>(UserData);
+        Target = *TargetPtr;
+        delete TargetPtr;
+    }
+
     if (!Files)
         return;
 
     // SDL may call this on another thread. Import on the render thread.
     const std::lock_guard Lock(g_PendingMeshPathsMutex);
     for (const char* const* File = Files; *File; ++File)
-        g_PendingMeshPaths.emplace_back(*File);
+        g_PendingMeshImports.push_back(PendingMeshImport {std::filesystem::path(*File), Target});
 }
 }
 
@@ -112,28 +126,54 @@ void EditorLayer::OnUpdate()
         first_frame = false;
     }
 
-    std::vector<std::filesystem::path> PendingPaths;
+    std::vector<PendingMeshImport> PendingImports;
     {
         const std::lock_guard Lock(g_PendingMeshPathsMutex);
-        PendingPaths.swap(g_PendingMeshPaths);
+        PendingImports.swap(g_PendingMeshImports);
     }
 
     std::size_t Loaded = 0;
-    for (const auto& Path : PendingPaths)
+    for (const auto& Import : PendingImports)
     {
-        const entt::entity Entity =
-            m_Scene.ImportMesh(m_MeshLibrary, Path);
+        const MeshLibrary::MeshHandle Handle = m_MeshLibrary.ImportMesh(Import.Path);
+        if (Handle == MeshLibrary::InvalidMesh)
+            continue;
 
-        if (Entity != entt::null)
+        entt::entity Entity = Import.Target;
+        const bool AttachToExisting = m_Scene.IsValid(Entity);
+
+        if (AttachToExisting)
         {
-            ++Loaded;
-            m_SelectedEntity = Entity;
+            if (auto* Renderer = m_Scene.TryGetComponent<MeshRendererComponent>(Entity))
+            {
+                if (Renderer->MeshHandleValue != MeshLibrary::InvalidMesh &&
+                    Renderer->MeshHandleValue != Handle)
+                {
+                    m_MeshLibrary.RemoveMesh(Renderer->MeshHandleValue);
+                }
+                Renderer->MeshHandleValue = Handle;
+            }
+            else
+            {
+                m_Scene.AddComponent<MeshRendererComponent>(Entity, Handle);
+            }
+
+            m_MeshLibrary.SetMeshTransform(Handle, m_Scene.GetTransform(Entity).Matrix);
         }
+        else
+        {
+            Entity = m_Scene.CreateEntity(m_MeshLibrary.GetMeshName(Handle));
+            m_Scene.GetTransform(Entity).Matrix = m_MeshLibrary.GetMeshTransform(Handle);
+            m_Scene.AddComponent<MeshRendererComponent>(Entity, Handle);
+        }
+
+        ++Loaded;
+        m_SelectedEntity = Entity;
     }
 
-    if (!PendingPaths.empty())
+    if (!PendingImports.empty())
     {
-        g_MeshStatus = "Loaded " + std::to_string(Loaded) + "/" + std::to_string(PendingPaths.size());
+        g_MeshStatus = "Loaded " + std::to_string(Loaded) + "/" + std::to_string(PendingImports.size());
         AddLog(g_MeshStatus);
     }
 
@@ -143,22 +183,13 @@ void EditorLayer::OnUpdate()
         {
             if (ImGui::MenuItem("Open Meshes..."))
             {
-                static const SDL_DialogFileFilter Filters[] = {
-                    {"glTF / GLB", "gltf;glb"},
-                    {"All files", "*"},
-                };
-                SDL_ShowOpenFileDialog(OnMeshFilesSelected,
-                                       nullptr,
-                                       m_Window.GetSDLWindow(),
-                                       Filters,
-                                       static_cast<int>(std::size(Filters)),
-                                       nullptr,
-                                       true);
+                OpenMeshImportDialog(entt::null);
             }
 
             if (ImGui::MenuItem("Clear Scene", nullptr, false, m_Scene.GetEntityCount() > 0))
             {
-                m_Scene.Clear(m_MeshLibrary);
+                m_MeshLibrary.ClearMeshes();
+                m_Scene.Clear();
                 m_SelectedEntity = entt::null;
                 g_MeshStatus = "No meshes loaded";
             }
@@ -288,8 +319,17 @@ void EditorLayer::OnUpdate()
 
                 const int32_t Picked = m_Viewport.PickObject(PixelX, PixelY);
 
-                const entt::entity PickedEntity = Picked  >= 0 ? m_Scene.FindEntityByMeshIndex(
-              static_cast<std::size_t>(Picked)) : entt::null;
+                entt::entity PickedEntity = entt::null;
+                if (Picked >= 0)
+                {
+                    const auto PickedHandle = static_cast<MeshLibrary::MeshHandle>(Picked);
+                    m_Scene.ForEach<TransformComponent, MeshRendererComponent>(
+                        [&](entt::entity Entity, TransformComponent&, MeshRendererComponent& Renderer)
+                        {
+                            if (PickedEntity == entt::null && Renderer.MeshHandleValue == PickedHandle)
+                                PickedEntity = Entity;
+                        });
+                }
 
                 if (PickedEntity != m_SelectedEntity)
                 {
@@ -320,7 +360,12 @@ void EditorLayer::OnUpdate()
 
     ImGui::End();
 
-    m_Scene.SyncTransforms(m_MeshLibrary);
+    m_Scene.ForEach<TransformComponent, MeshRendererComponent>(
+        [this](entt::entity, TransformComponent& Transform, MeshRendererComponent& Renderer)
+        {
+            if (m_MeshLibrary.IsMeshValid(Renderer.MeshHandleValue))
+                m_MeshLibrary.SetMeshTransform(Renderer.MeshHandleValue, Transform.Matrix);
+        });
 }
 
 void EditorLayer::DrawSceneHierarchy()
@@ -329,6 +374,12 @@ void EditorLayer::DrawSceneHierarchy()
     {
         ImGui::End();
         return;
+    }
+
+    if (ImGui::Button("Create Empty"))
+    {
+        m_SelectedEntity = m_Scene.CreateEntity();
+        AddLog("Created: " + m_Scene.GetTag(m_SelectedEntity).Name);
     }
 
     ImGui::Text("Objects: %zu", m_Scene.GetEntityCount());
@@ -359,10 +410,10 @@ void EditorLayer::DrawSceneHierarchy()
     ImGui::End();
 
     // Mutate component pools only after finishing the traversal.
-    if (PendingDuplicate != entt::null)
-        DuplicateEntity(PendingDuplicate);
     if (PendingDelete != entt::null)
         DeleteEntity(PendingDelete);
+    if (PendingDuplicate != entt::null)
+        DuplicateEntity(PendingDuplicate);
 }
 
 void EditorLayer::DrawInspector()
@@ -388,6 +439,24 @@ void EditorLayer::DrawInspector()
     auto& Tag = m_Scene.GetTag(Entity);
     auto& Transform = m_Scene.GetTransform(Entity);
     ImGui::InputText("Name", &Tag.Name);
+
+    const auto* Renderer = m_Scene.TryGetMeshRenderer(Entity);
+    bool RemoveMeshComponent = false;
+    if (Renderer != nullptr)
+    {
+        ImGui::TextUnformatted("Type: Mesh entity");
+        ImGui::Text("Mesh handle: %zu", static_cast<std::size_t>(Renderer->MeshHandleValue));
+        if (ImGui::Button("Replace Mesh..."))
+            OpenMeshImportDialog(Entity);
+        ImGui::SameLine();
+        RemoveMeshComponent = ImGui::Button("Remove Mesh");
+    }
+    else
+    {
+        ImGui::TextUnformatted("Type: Empty entity");
+        if (ImGui::Button("Add Mesh..."))
+            OpenMeshImportDialog(Entity);
+    }
     ImGui::SeparatorText("Transform");
 
     float Position[3], Rotation[3], Scale[3];
@@ -418,6 +487,17 @@ void EditorLayer::DrawInspector()
     ImGui::End();
 
     // Component references above must not be used after either action.
+    if (RemoveMeshComponent)
+    {
+        if (const auto* R = m_Scene.TryGetMeshRenderer(Entity))
+        {
+            if (R->MeshHandleValue != MeshLibrary::InvalidMesh)
+                m_MeshLibrary.RemoveMesh(R->MeshHandleValue);
+        }
+        m_Scene.RemoveComponent<MeshRendererComponent>(Entity);
+        AddLog("Removed mesh from entity");
+        return;
+    }
     if (Delete)
         DeleteEntity(Entity);
     else if (Duplicate)
@@ -429,12 +509,33 @@ void EditorLayer::DuplicateEntity(entt::entity Entity)
     if (!m_Scene.IsValid(Entity))
         return;
 
-    const auto Copy = m_Scene.DuplicateEntity(m_MeshLibrary, Entity);
+    // Duplicate renderer resource first when needed, so scene stays unchanged on failure.
+    MeshLibrary::MeshHandle NewMeshHandle = MeshLibrary::InvalidMesh;
+    if (const auto* Renderer = m_Scene.TryGetMeshRenderer(Entity))
+    {
+        NewMeshHandle = m_MeshLibrary.DuplicateMesh(Renderer->MeshHandleValue);
+        if (NewMeshHandle == MeshLibrary::InvalidMesh)
+        {
+            AddLog("Duplicate failed: mesh instance limit or allocation failure");
+            return;
+        }
+    }
+
+    const auto Copy = m_Scene.DuplicateEntity(Entity);
     if (Copy == entt::null)
     {
-        AddLog("Duplicate failed: mesh instance limit or allocation failure");
+        if (NewMeshHandle != MeshLibrary::InvalidMesh)
+            m_MeshLibrary.RemoveMesh(NewMeshHandle);
+        AddLog("Duplicate failed");
         return;
     }
+
+    if (auto* Renderer = m_Scene.TryGetComponent<MeshRendererComponent>(Copy))
+    {
+        Renderer->MeshHandleValue = NewMeshHandle;
+        m_MeshLibrary.SetMeshTransform(NewMeshHandle, m_Scene.GetTransform(Copy).Matrix);
+    }
+
     m_SelectedEntity = Copy;
     AddLog("Duplicated: " + m_Scene.GetTag(Copy).Name);
 }
@@ -445,11 +546,19 @@ void EditorLayer::DeleteEntity(entt::entity Entity)
         return;
 
     const auto Name = m_Scene.GetTag(Entity).Name;
-    if (!m_Scene.DestroyEntity(m_MeshLibrary, Entity))
+
+    // Release renderer resource (if any) before removing the entity.
+    if (const auto* Renderer = m_Scene.TryGetMeshRenderer(Entity))
     {
-        AddLog("Delete failed: " + Name);
-        return;
+        if (Renderer->MeshHandleValue != MeshLibrary::InvalidMesh &&
+            !m_MeshLibrary.RemoveMesh(Renderer->MeshHandleValue))
+        {
+            AddLog("Delete failed: " + Name);
+            return;
+        }
     }
+
+    m_Scene.DestroyEntity(Entity);
     if (m_SelectedEntity == Entity)
         m_SelectedEntity = entt::null;
     AddLog("Deleted: " + Name);
@@ -466,6 +575,27 @@ void EditorLayer::OnEvent(Event& event)
         m_Camera.Zoom(e.GetYOffset());
         return true; 
     });
+}
+
+void EditorLayer::OpenMeshImportDialog(entt::entity TargetEntity)
+{
+    static const SDL_DialogFileFilter Filters[] = {
+        {"glTF / GLB", "gltf;glb"},
+        {"All files", "*"},
+    };
+
+    entt::entity* UserData = nullptr;
+    if (TargetEntity != entt::null)
+        UserData = new entt::entity(TargetEntity);
+
+    SDL_ShowOpenFileDialog(OnMeshFilesSelected,
+                           UserData,
+                           m_Window.GetSDLWindow(),
+                           Filters,
+                           static_cast<int>(std::size(Filters)),
+                           nullptr,
+                           // Only single-select when attaching to an existing entity.
+                           TargetEntity == entt::null);
 }
 
 void EditorLayer::AddLog(std::string Message)

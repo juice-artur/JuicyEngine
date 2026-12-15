@@ -32,6 +32,7 @@ private:
     void DrawInspector();
     void DuplicateEntity(entt::entity Entity);
     void DeleteEntity(entt::entity Entity);
+    void OpenMeshImportDialog(entt::entity TargetEntity = entt::null);
 
 private:
     Window& m_Window;
