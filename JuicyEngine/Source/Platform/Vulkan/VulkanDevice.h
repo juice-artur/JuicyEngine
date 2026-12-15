@@ -1,5 +1,8 @@
 #pragma once
 
+#include "VulkanDebug.h"
+#include <optional>
+#include <vector>
 #include <vulkan/vulkan.h>
 
 namespace JuicyEngine
@@ -29,6 +32,8 @@ public:
     VkQueue& GetGraphicsQueue();
     VkQueue& GetPresentQueue();
 
+    const VulkanDebug& GetDebug() const { return m_Debug; }
+
 private:
     void PickPhysicalDevice(const VkInstance& Instance);
     bool IsDeviceSuitable(VkPhysicalDevice Device);
@@ -42,6 +47,8 @@ private:
     VkQueue GraphicsQueue;
     VkQueue PresentQueue;
     const VkSurfaceKHR& Surface;
+
+    VulkanDebug m_Debug;
 
     const std::vector<const char*> DeviceExtensions = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
 };

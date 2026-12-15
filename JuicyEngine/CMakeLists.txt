@@ -1,5 +1,10 @@
 cmake_minimum_required(VERSION 3.20)
 
+configure_file(
+    "${CMAKE_CURRENT_SOURCE_DIR}/Source/Core/BuildConfig.h.in"
+    "${CMAKE_CURRENT_BINARY_DIR}/Generated/Core/BuildConfig.h"
+)
+
 set(SOURCES
     Source/jepch.h
     Source/JuicyEngine.h
@@ -24,6 +29,7 @@ set(SOURCES
     Source/Events/MouseEvent.h
     Source/Renderer/GraphicsContext.h
     Source/Renderer/GraphicsContext.cpp
+    Source/Renderer/GpuDebug.h
     Source/Renderer/Pipeline.h
     Source/Renderer/Buffer.h
     Source/Renderer/Buffer.cpp
@@ -63,6 +69,8 @@ set(SOURCES
     Source/Platform/Vulkan/VulkanMesh.cpp
     Source/Platform/Vulkan/VulkanUtils.h
     Source/Platform/Vulkan/VulkanUtils.cpp
+    Source/Platform/Vulkan/VulkanDebug.h
+    Source/Platform/Vulkan/VulkanDebug.cpp
     Source/Platform/Vulkan/VulkanImage.h
     Source/Platform/Vulkan/VulkanImage.cpp
     Source/Platform/Vulkan/VulkanFramebuffer.h
@@ -114,4 +122,4 @@ target_link_libraries(JuicyEngine
         PRIVATE project_warnings
 )
 
-target_include_directories(JuicyEngine PUBLIC "Source")
+target_include_directories(JuicyEngine PUBLIC "Source" "${CMAKE_CURRENT_BINARY_DIR}/Generated")

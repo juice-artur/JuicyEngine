@@ -12,8 +12,9 @@ VulkanImage::VulkanImage(VulkanContext& Context,
                          uint32_t Height,
                          VkFormat Format,
                          VkImageUsageFlags Usage,
-                         VkMemoryPropertyFlags Props)
-    : m_Context(Context), Format(Format), Width(Width), Height(Height)
+                         VkMemoryPropertyFlags Props,
+                         std::string_view DebugName)
+    : m_Context(Context), Format(Format), Width(Width), Height(Height), m_DebugName(DebugName)
 {
     CreateRawImage(Width, Height, Format, VK_IMAGE_TILING_OPTIMAL, Usage, Props, Image, Memory);
 
@@ -21,6 +22,7 @@ VulkanImage::VulkanImage(VulkanContext& Context,
                                     ? VK_IMAGE_ASPECT_DEPTH_BIT
                                     : VK_IMAGE_ASPECT_COLOR_BIT;
     ImageView = CreateRawImageView(Image, Format, Aspect);
+    SetDebugName(m_DebugName);
 }
 
 VulkanImage::~VulkanImage()
@@ -48,6 +50,18 @@ VkFormat VulkanImage::GetFormat() const
 VkExtent2D VulkanImage::GetExtent() const
 {
     return VkExtent2D {Width, Height};
+}
+
+void VulkanImage::SetDebugName(std::string_view Name)
+{
+    m_DebugName = std::string(Name);
+    if (m_DebugName.empty())
+        return;
+
+    const auto& Debug = m_Context.GetDevice()->GetDebug();
+    Debug.SetObjectName(VK_OBJECT_TYPE_IMAGE, Image, m_DebugName);
+    Debug.SetObjectName(VK_OBJECT_TYPE_IMAGE_VIEW, ImageView, m_DebugName + ".View");
+    Debug.SetObjectName(VK_OBJECT_TYPE_DEVICE_MEMORY, Memory, m_DebugName + ".Memory");
 }
 void VulkanImage::TransitionLayout(VkCommandBuffer Cmd,
                                    VkImageLayout OldLayout,

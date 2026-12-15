@@ -2,6 +2,7 @@
 
 #include "VulkanContext.h"
 #include "Core/Assert.h"
+#include <string>
 
 namespace JuicyEngine::RHI::Vulkan
 {
@@ -67,7 +68,8 @@ void VulkanUtils::CreateBuffer(VulkanContext& Context,
                                VkBufferUsageFlags Usage,
                                VkMemoryPropertyFlags Properties,
                                VkBuffer& InBuffer,
-                               VkDeviceMemory& InBufferMemory)
+                               VkDeviceMemory& InBufferMemory,
+                               std::string_view DebugName)
 {
     VkBufferCreateInfo BufferInfo = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
                                      .pNext = nullptr,
@@ -81,6 +83,12 @@ void VulkanUtils::CreateBuffer(VulkanContext& Context,
     const auto Result = vkCreateBuffer(Context.GetDevice()->GetLogicalDevice(), &BufferInfo, nullptr, &InBuffer);
 
     JE_CORE_ASSERT(Result == VK_SUCCESS, "Failed to create Vulkan buffer!")
+
+    if (!DebugName.empty())
+    {
+        const auto& Debug = Context.GetDevice()->GetDebug();
+        Debug.SetObjectName(VK_OBJECT_TYPE_BUFFER, InBuffer, DebugName);
+    }
 
     VkMemoryRequirements MemRequirements;
 
@@ -96,6 +104,12 @@ void VulkanUtils::CreateBuffer(VulkanContext& Context,
         vkAllocateMemory(Context.GetDevice()->GetLogicalDevice(), &AllocInfo, nullptr, &InBufferMemory);
 
     JE_CORE_ASSERT(AllocResult == VK_SUCCESS, "Failed to allocate vertex buffer memory")
+
+    if (!DebugName.empty())
+    {
+        const auto& Debug = Context.GetDevice()->GetDebug();
+        Debug.SetObjectName(VK_OBJECT_TYPE_DEVICE_MEMORY, InBufferMemory, std::string(DebugName) + ".Memory");
+    }
 
     vkBindBufferMemory(Context.GetDevice()->GetLogicalDevice(), InBuffer, InBufferMemory, 0);
 }

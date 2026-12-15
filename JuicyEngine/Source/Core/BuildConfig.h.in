@@ -1,0 +1,3 @@
+#pragma once
+
+#cmakedefine01 JE_ENABLE_GPU_DEBUG_INFO

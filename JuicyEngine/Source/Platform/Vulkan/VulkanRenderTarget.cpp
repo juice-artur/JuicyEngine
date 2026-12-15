@@ -16,7 +16,7 @@ VulkanRenderTarget::VulkanRenderTarget(VulkanContext& Context, const CreateInfo&
     ObjectIDFormat(Info.ObjectIDFormat), 
     DepthFormat(Info.DepthFormat),
     ImGuiLayout(Info.ImGuiLayout), ShadowSampler(Info.ShadowSampler),
-    DepthFinalLayout(Info.DepthFinalLayout)
+    DepthFinalLayout(Info.DepthFinalLayout), m_DebugName(Info.DebugName)
 {
     CreateRenderPass();
 
@@ -26,7 +26,9 @@ VulkanRenderTarget::VulkanRenderTarget(VulkanContext& Context, const CreateInfo&
                                                    Height,
                                                    ColorFormat,
                                                    VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
-                                                       Info.ExtraColorUsage);
+                                                       Info.ExtraColorUsage,
+                                                   VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+                                                   m_DebugName.empty() ? std::string_view {} : std::string_view(m_DebugName + ".Color"));
         ColorImage->TransitionLayoutImmediate(VK_IMAGE_LAYOUT_UNDEFINED, Info.ImGuiLayout);
     }
 
@@ -37,7 +39,9 @@ VulkanRenderTarget::VulkanRenderTarget(VulkanContext& Context, const CreateInfo&
                                                         Height,
                                                         ObjectIDFormat,
                                                         VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | 
-                                                        VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
+                                                        VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+                                                        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+                                                        m_DebugName.empty() ? std::string_view {} : std::string_view(m_DebugName + ".ObjectID"));
 
         ObjectIDImage->TransitionLayoutImmediate(VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL);
      }
@@ -48,7 +52,9 @@ VulkanRenderTarget::VulkanRenderTarget(VulkanContext& Context, const CreateInfo&
         if (ShadowSampler)
             DepthUsage |= VK_IMAGE_USAGE_SAMPLED_BIT;
 
-        DepthImage = std::make_unique<VulkanImage>(m_Context, Width, Height, DepthFormat, DepthUsage);
+        DepthImage = std::make_unique<VulkanImage>(m_Context, Width, Height, DepthFormat, DepthUsage,
+                                                   VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+                                                   m_DebugName.empty() ? std::string_view {} : std::string_view(m_DebugName + ".Depth"));
     }
 
     CreateSampler();
@@ -61,7 +67,8 @@ VulkanRenderTarget::VulkanRenderTarget(VulkanContext& Context, const CreateInfo&
     if (DepthImage)
         Attachments.push_back(DepthImage->GetImageView());
 
-    Framebuffer = std::make_unique<VulkanFramebuffer>(m_Context, RenderPass, VkExtent2D {Width, Height}, Attachments);
+    Framebuffer = std::make_unique<VulkanFramebuffer>(m_Context, RenderPass, VkExtent2D {Width, Height}, Attachments,
+                                                      m_DebugName.empty() ? std::string_view {} : std::string_view(m_DebugName + ".Framebuffer"));
 
     if (Info.CreateImGuiDescriptor)
     {
@@ -81,6 +88,7 @@ VulkanRenderTarget::VulkanRenderTarget(VulkanRenderTarget&& Other) noexcept
     ObjectIDFormat(Other.ObjectIDFormat), 
     DepthFormat(Other.DepthFormat),
     ImGuiLayout(Other.ImGuiLayout), ShadowSampler(Other.ShadowSampler), DepthFinalLayout(Other.DepthFinalLayout),
+    m_DebugName(std::move(Other.m_DebugName)),
     RenderPass(Other.RenderPass),
     ColorImage(std::move(Other.ColorImage)),
     ObjectIDImage(std::move(Other.ObjectIDImage)), 
@@ -116,6 +124,7 @@ VulkanRenderTarget& VulkanRenderTarget::operator=(VulkanRenderTarget&& Other) no
         DescriptorSet = Other.DescriptorSet;
         HasImGuiDescriptor = Other.HasImGuiDescriptor;
         DepthFinalLayout = Other.DepthFinalLayout;
+        m_DebugName = std::move(Other.m_DebugName);
 
         Other.RenderPass = VK_NULL_HANDLE;
         Other.Sampler = VK_NULL_HANDLE;
@@ -134,6 +143,7 @@ void VulkanRenderTarget::Resize(uint32_t InWidth, uint32_t InHeight)
 
     vkDeviceWaitIdle(m_Context.GetDevice()->GetLogicalDevice());
 
+    const bool HadDescriptor = HasImGuiDescriptor;
     Destroy();
     Width = InWidth;
     Height = InHeight;
@@ -143,8 +153,22 @@ void VulkanRenderTarget::Resize(uint32_t InWidth, uint32_t InHeight)
     if (ColorFormat != VK_FORMAT_UNDEFINED)
     {
         ColorImage = std::make_unique<VulkanImage>(
-            m_Context, Width, Height, ColorFormat, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT);
+            m_Context, Width, Height, ColorFormat, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+            VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+            m_DebugName.empty() ? std::string_view {} : std::string_view(m_DebugName + ".Color"));
         ColorImage->TransitionLayoutImmediate(VK_IMAGE_LAYOUT_UNDEFINED, ImGuiLayout);
+    }
+
+    if (ObjectIDFormat != VK_FORMAT_UNDEFINED)
+    {
+        ObjectIDImage = std::make_unique<VulkanImage>(m_Context,
+                                                      Width,
+                                                      Height,
+                                                      ObjectIDFormat,
+                                                      VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+                                                      VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+                                                      m_DebugName.empty() ? std::string_view {} : std::string_view(m_DebugName + ".ObjectID"));
+        ObjectIDImage->TransitionLayoutImmediate(VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL);
     }
 
     if (DepthFormat != VK_FORMAT_UNDEFINED)
@@ -153,7 +177,9 @@ void VulkanRenderTarget::Resize(uint32_t InWidth, uint32_t InHeight)
         if (ShadowSampler)
             DepthUsage |= VK_IMAGE_USAGE_SAMPLED_BIT;
 
-        DepthImage = std::make_unique<VulkanImage>(m_Context, Width, Height, DepthFormat, DepthUsage);
+        DepthImage = std::make_unique<VulkanImage>(m_Context, Width, Height, DepthFormat, DepthUsage,
+                                                   VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+                                                   m_DebugName.empty() ? std::string_view {} : std::string_view(m_DebugName + ".Depth"));
     }
 
     CreateSampler();
@@ -161,13 +187,19 @@ void VulkanRenderTarget::Resize(uint32_t InWidth, uint32_t InHeight)
     std::vector<VkImageView> Attachments;
     if (ColorImage)
         Attachments.push_back(ColorImage->GetImageView());
+    if (ObjectIDImage)
+        Attachments.push_back(ObjectIDImage->GetImageView());
     if (DepthImage)
         Attachments.push_back(DepthImage->GetImageView());
 
-    Framebuffer = std::make_unique<VulkanFramebuffer>(m_Context, RenderPass, VkExtent2D {Width, Height}, Attachments);
+    Framebuffer = std::make_unique<VulkanFramebuffer>(m_Context, RenderPass, VkExtent2D {Width, Height}, Attachments,
+                                                      m_DebugName.empty() ? std::string_view {} : std::string_view(m_DebugName + ".Framebuffer"));
 
-    if (HasImGuiDescriptor)
+    if (HadDescriptor)
+    {
+        HasImGuiDescriptor = true;
         CreateDescriptor();
+    }
 }
 
 VkFramebuffer VulkanRenderTarget::GetFramebuffer() const
@@ -274,7 +306,10 @@ void VulkanRenderTarget::CreateRenderPass()
     RenderPassInfo.pDependencies = &Dependency;
 
     auto Result = vkCreateRenderPass(Device, &RenderPassInfo, nullptr, &RenderPass);
-    JE_CORE_ASSERT(Result == VK_SUCCESS, "Failed to create render target render pass!");
+    JE_CORE_ASSERT(Result == VK_SUCCESS, "Failed to create render target render pass!")
+
+    if (!m_DebugName.empty())
+        m_Context.GetDevice()->GetDebug().SetObjectName(VK_OBJECT_TYPE_RENDER_PASS, RenderPass, m_DebugName + ".RenderPass");
 }
 
 void VulkanRenderTarget::CreateSampler()
@@ -301,7 +336,10 @@ void VulkanRenderTarget::CreateSampler()
     }
 
     auto Result = vkCreateSampler(Device, &SamplerInfo, nullptr, &Sampler);
-    JE_CORE_ASSERT(Result == VK_SUCCESS, "Failed to create render target sampler!");
+    JE_CORE_ASSERT(Result == VK_SUCCESS, "Failed to create render target sampler!")
+
+    if (!m_DebugName.empty())
+        m_Context.GetDevice()->GetDebug().SetObjectName(VK_OBJECT_TYPE_SAMPLER, Sampler, m_DebugName + ".Sampler");
 }
 
 void VulkanRenderTarget::CreateDescriptor()

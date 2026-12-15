@@ -66,12 +66,18 @@ void VulkanRenderPass::CreateRenderPass(VkFormat SwapChainImageFormat,
     auto Result = vkCreateRenderPass(m_Context.GetDevice()->GetLogicalDevice(), &RenderPassInfo, nullptr, &RenderPass);
     JE_CORE_ASSERT(Result == VK_SUCCESS, "Failed to create render pass!")
 
+    m_Context.GetDevice()->GetDebug().SetObjectName(VK_OBJECT_TYPE_RENDER_PASS, RenderPass, "Main.RenderPass");
+
     for (size_t i = 0; i < SwapChainImageViews.size(); i++)
     {
         std::array<VkImageView, 2> attachments = {SwapChainImageViews[i], m_Context.GetDepthImageView()};
 
         SwapChainFramebuffers.push_back(std::make_unique<VulkanFramebuffer>(
-            m_Context, RenderPass, SwapChainExtent, std::vector<VkImageView> {attachments.begin(), attachments.end()}));
+            m_Context,
+            RenderPass,
+            SwapChainExtent,
+            std::vector<VkImageView> {attachments.begin(), attachments.end()},
+            "Main.Framebuffer[" + std::to_string(i) + "]"));
     }
 }
 

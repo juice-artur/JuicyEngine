@@ -3,6 +3,7 @@
 #include "VulkanContext.h"
 #include "VulkanUtils.h"
 #include "Core/Assert.h"
+#include <string>
 
 namespace JuicyEngine
 {
@@ -28,7 +29,7 @@ void VulkanBuffer::CopyBuffer(VkBuffer SrcBuffer, VkBuffer DstBuffer, VkDeviceSi
     RHI::Vulkan::VulkanUtils::EndSingleTimeCommands(m_Context, CommandBuffer);
 }
 
-VulkanVertexBuffer::VulkanVertexBuffer(VulkanContext& Context, const std::vector<Vertex>& Vertexes)
+VulkanVertexBuffer::VulkanVertexBuffer(VulkanContext& Context, const std::vector<Vertex>& Vertexes, std::string_view DebugName)
     : VulkanBuffer(Context)
 {
     const auto VertexCount = Vertexes.size();
@@ -43,7 +44,8 @@ VulkanVertexBuffer::VulkanVertexBuffer(VulkanContext& Context, const std::vector
                                            VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
                                            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
                                            StagingBuffer,
-                                           StagingBufferMemory);
+                                           StagingBufferMemory,
+                                           DebugName.empty() ? std::string_view {} : std::string(DebugName) + ".Staging");
 
     void* Data;
     const VkResult MapResult =
@@ -58,7 +60,8 @@ VulkanVertexBuffer::VulkanVertexBuffer(VulkanContext& Context, const std::vector
                                            VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
                                            VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
                                            Buffer,
-                                           BufferMemory);
+                                           BufferMemory,
+                                           DebugName);
 
     CopyBuffer(StagingBuffer, Buffer, BufferSize);
 
@@ -68,20 +71,20 @@ VulkanVertexBuffer::VulkanVertexBuffer(VulkanContext& Context, const std::vector
 
 VulkanVertexBuffer::~VulkanVertexBuffer() {}
 
-VulkanIndexBuffer::VulkanIndexBuffer(VulkanContext& Context, const std::vector<uint16_t>& Indexes)
+VulkanIndexBuffer::VulkanIndexBuffer(VulkanContext& Context, const std::vector<uint16_t>& Indexes, std::string_view DebugName)
     : VulkanBuffer(Context)
 {
-    Init(Indexes.data(), Indexes.size(), sizeof(uint16_t));
+    Init(Indexes.data(), Indexes.size(), sizeof(uint16_t), DebugName);
 }
-VulkanIndexBuffer::VulkanIndexBuffer(VulkanContext& Context, const std::vector<uint32_t>& Indexes)
+VulkanIndexBuffer::VulkanIndexBuffer(VulkanContext& Context, const std::vector<uint32_t>& Indexes, std::string_view DebugName)
     : VulkanBuffer(Context)
 {
-    Init(Indexes.data(), Indexes.size(), sizeof(uint32_t));
+    Init(Indexes.data(), Indexes.size(), sizeof(uint32_t), DebugName);
 }
 
 VulkanIndexBuffer::~VulkanIndexBuffer() {}
 
-void VulkanIndexBuffer::Init(const void* Source, size_t Count, size_t ElementSize)
+void VulkanIndexBuffer::Init(const void* Source, size_t Count, size_t ElementSize, std::string_view DebugName)
 {
     JE_CORE_ASSERT(Count > 0, "Index buffer creation requires at least one index")
 
@@ -94,7 +97,8 @@ void VulkanIndexBuffer::Init(const void* Source, size_t Count, size_t ElementSiz
                                            VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
                                            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
                                            StagingBuffer,
-                                           StagingBufferMemory);
+                                           StagingBufferMemory,
+                                           DebugName.empty() ? std::string_view {} : std::string(DebugName) + ".Staging");
 
     void* Data = nullptr;
     vkMapMemory(m_Context.GetDevice()->GetLogicalDevice(), StagingBufferMemory, 0, BufferSize, 0, &Data);
@@ -106,7 +110,8 @@ void VulkanIndexBuffer::Init(const void* Source, size_t Count, size_t ElementSiz
                                            VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
                                            VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
                                            Buffer,
-                                           BufferMemory);
+                                           BufferMemory,
+                                           DebugName);
 
     CopyBuffer(StagingBuffer, Buffer, BufferSize);
 
@@ -114,7 +119,7 @@ void VulkanIndexBuffer::Init(const void* Source, size_t Count, size_t ElementSiz
     vkFreeMemory(m_Context.GetDevice()->GetLogicalDevice(), StagingBufferMemory, nullptr);
 }
 
-VulkanUniformBuffer::VulkanUniformBuffer(VulkanContext& Context, int Size)
+VulkanUniformBuffer::VulkanUniformBuffer(VulkanContext& Context, int Size, std::string_view DebugName)
     : VulkanBuffer(Context)
 {
     RHI::Vulkan::VulkanUtils::CreateBuffer(m_Context,
@@ -122,7 +127,8 @@ VulkanUniformBuffer::VulkanUniformBuffer(VulkanContext& Context, int Size)
                                            VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
                                            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
                                            Buffer,
-                                           BufferMemory);
+                                           BufferMemory,
+                                           DebugName);
 }
 
 VulkanUniformBuffer::~VulkanUniformBuffer() {}

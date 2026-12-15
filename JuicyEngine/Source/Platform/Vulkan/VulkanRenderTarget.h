@@ -4,6 +4,8 @@
 #include "VulkanFramebuffer.h"
 #include <vulkan/vulkan.h>
 #include <memory>
+#include <string>
+#include <string_view>
 
 namespace JuicyEngine
 {
@@ -26,6 +28,7 @@ public:
         VkImageLayout ImGuiLayout = VK_IMAGE_LAYOUT_GENERAL;
         bool ShadowSampler = false;
         VkImageLayout DepthFinalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+        std::string DebugName;
     };
 
     VulkanRenderTarget(VulkanContext& Context, const CreateInfo& Info);
@@ -81,6 +84,7 @@ private:
     bool ShadowSampler = false;
     
     VkImageLayout DepthFinalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+    std::string m_DebugName;
 
     VkRenderPass RenderPass = VK_NULL_HANDLE;
     std::unique_ptr<VulkanImage> ColorImage;

@@ -5,6 +5,7 @@
 #include "Renderer/Mesh.h"
 #include "Renderer/Pipeline.h"
 #include <array>
+#include <string>
 
 namespace JuicyEngine
 {
@@ -120,6 +121,9 @@ void VulkanPipeline::Create(const PipelineCreateInfo& Info)
 
     JE_CORE_ASSERT(PipelineLayoutResult == VK_SUCCESS, "Failed to create pipeline layout!")
 
+    if (!Info.DebugName.empty())
+        m_Context.GetDevice()->GetDebug().SetObjectName(VK_OBJECT_TYPE_PIPELINE_LAYOUT, PipelineLayout, Info.DebugName + ".Layout");
+
     VkGraphicsPipelineCreateInfo PipelineInfo {};
     PipelineInfo.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
     PipelineInfo.stageCount = static_cast<uint32_t>(Info.VulkanShaderModules.size());
@@ -141,6 +145,9 @@ void VulkanPipeline::Create(const PipelineCreateInfo& Info)
         m_Context.GetDevice()->GetLogicalDevice(), VK_NULL_HANDLE, 1, &PipelineInfo, nullptr, &Pipeline);
 
     JE_CORE_ASSERT(Result == VK_SUCCESS, "Failed to create graphics pipeline!")
+
+    if (!Info.DebugName.empty())
+        m_Context.GetDevice()->GetDebug().SetObjectName(VK_OBJECT_TYPE_PIPELINE, Pipeline, Info.DebugName);
 }
 
 void VulkanPipeline::Shutdown()

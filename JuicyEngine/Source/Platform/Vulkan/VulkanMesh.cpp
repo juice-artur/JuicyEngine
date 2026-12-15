@@ -2,6 +2,7 @@
 
 #include "Platform/Vulkan/VulkanContext.h"
 #include "Core/Assert.h"
+#include <string>
 
 namespace JuicyEngine
 {
@@ -16,21 +17,24 @@ VulkanMesh::VulkanMesh(VulkanContext& Context,
 {
     JE_CORE_ASSERT(!Data.Vertices.empty() && !Data.Indices.empty(), "Cannot create GPU mesh from empty data")
 
-    m_VertexBuffer = std::make_shared<VulkanVertexBuffer>(m_Context, Data.Vertices);
-    m_IndexBuffer = std::make_shared<VulkanIndexBuffer>(m_Context, Data.Indices);
+    const std::string NamePrefix = m_Name.empty() ? "Mesh" : "Mesh." + m_Name;
+
+    m_VertexBuffer = std::make_shared<VulkanVertexBuffer>(m_Context, Data.Vertices, NamePrefix + ".VertexBuffer");
+    m_IndexBuffer = std::make_shared<VulkanIndexBuffer>(m_Context, Data.Indices, NamePrefix + ".IndexBuffer");
 
     if (Data.BaseColorTexture.Valid())
     {
         m_Texture = std::make_shared<VulkanTexture2D>(m_Context,
                                                        Data.BaseColorTexture.Pixels.data(),
                                                       Data.BaseColorTexture.Width,
-                                                      Data.BaseColorTexture.Height);
+                                                      Data.BaseColorTexture.Height,
+                                                      NamePrefix + ".BaseColor");
     }
     else
     {
         // fallback: 1x1 white texture
         constexpr uint8_t WhitePixel[4] = {255, 255, 255, 255};
-        m_Texture = std::make_shared<VulkanTexture2D>(m_Context, WhitePixel, 1, 1);
+        m_Texture = std::make_shared<VulkanTexture2D>(m_Context, WhitePixel, 1, 1, NamePrefix + ".FallbackWhite");
     }
 
     CreateInstanceResources(Layout, FrameCount);
@@ -57,8 +61,10 @@ void VulkanMesh::CreateInstanceResources(VkDescriptorSetLayout Layout, uint32_t 
     const VkDevice Device = m_Context.GetDevice()->GetLogicalDevice();
 
     m_UniformBuffers.reserve(FrameCount);
+    const std::string NamePrefix = m_Name.empty() ? "Mesh" : "Mesh." + m_Name;
     for (uint32_t Frame = 0; Frame < FrameCount; ++Frame)
-        m_UniformBuffers.push_back(std::make_unique<VulkanUniformBuffer>(m_Context, static_cast<int>(sizeof(UniformBufferObject))));
+        m_UniformBuffers.push_back(std::make_unique<VulkanUniformBuffer>(m_Context, static_cast<int>(sizeof(UniformBufferObject)),
+                                                                         NamePrefix + ".UBO[" + std::to_string(Frame) + "]"));
 
     const std::vector<VkDescriptorSetLayout> Layouts(FrameCount, Layout);
     m_DescriptorSets.resize(FrameCount);
@@ -81,8 +87,11 @@ void VulkanMesh::CreateInstanceResources(VkDescriptorSetLayout Layout, uint32_t 
     ImageInfo.imageView = m_Texture->GetImage()->GetImageView();
     ImageInfo.sampler = m_Texture->GetSampler();
 
+    const std::string NamePrefixForSets = m_Name.empty() ? "Mesh" : "Mesh." + m_Name;
     for (uint32_t Frame = 0; Frame < FrameCount; ++Frame)
     {
+        m_Context.GetDevice()->GetDebug().SetObjectName(VK_OBJECT_TYPE_DESCRIPTOR_SET, m_DescriptorSets[Frame],
+                                                        NamePrefixForSets + ".DescriptorSet[" + std::to_string(Frame) + "]");
         VkDescriptorBufferInfo BufferInfo {m_UniformBuffers[Frame]->GetBuffer(), 0, sizeof(UniformBufferObject)};
         VkWriteDescriptorSet Writes[2] {};
         Writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;

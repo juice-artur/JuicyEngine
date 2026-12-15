@@ -1,6 +1,8 @@
 #include "VulkanSwapChain.h"
 #include "Core/PlatformDetection.h"
 
+#include <string>
+
 #if defined(JE_PLATFORM_WINDOWS)
 #define NOMINMAX
 #include <windows.h>
@@ -205,6 +207,9 @@ void VulkanSwapChain::CreateImageViews(const VkDevice Device)
     SwapChainImageViews.resize(SwapChainImages.size());
     for (size_t i = 0; i < SwapChainImages.size(); i++)
     {
+        const std::string Index = std::to_string(i);
+        m_Context.GetDevice()->GetDebug().SetObjectName(VK_OBJECT_TYPE_IMAGE, SwapChainImages[i], "Swapchain.Image[" + Index + "]");
+
         VkImageViewCreateInfo createInfo {};
         createInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
         createInfo.image = SwapChainImages[i];
@@ -222,6 +227,8 @@ void VulkanSwapChain::CreateImageViews(const VkDevice Device)
 
         auto Result = vkCreateImageView(Device, &createInfo, nullptr, &SwapChainImageViews[i]);
         JE_CORE_ASSERT(Result == VK_SUCCESS, "Failed to create image views!")
+
+        m_Context.GetDevice()->GetDebug().SetObjectName(VK_OBJECT_TYPE_IMAGE_VIEW, SwapChainImageViews[i], "Swapchain.ImageView[" + Index + "]");
     }
 }
 } // namespace JuicyEngine

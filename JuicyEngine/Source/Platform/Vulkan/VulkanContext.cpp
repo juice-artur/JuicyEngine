@@ -50,13 +50,15 @@ void VulkanContext::Init(void* Window)
                    string_VkResult(CreateCommandPoolResult))
 
     SwapChain.Init(m_DeviceManager->GetSurface()->GetSurface(), Window);
+    GetDevice()->GetDebug().SetObjectName(VK_OBJECT_TYPE_SWAPCHAIN_KHR, SwapChain.GetSwapChain(), "Main.Swapchain");
+    GetDevice()->GetDebug().SetObjectName(VK_OBJECT_TYPE_COMMAND_POOL, CommandPool, "Main.CommandPool");
     CreateDepthResources();
     RenderPass->CreateRenderPass(SwapChain.GetFormat(), SwapChain.GetSwapChainImageViews(), SwapChain.GetExtent());
     CreateImGuiRenderPass();
     CreateImGuiFramebuffers();
     CommandBuffers.resize(MAX_FRAMES_IN_FLIGHT);
-    for (auto& CB : CommandBuffers)
-        CB.Init(GetDevice()->GetLogicalDevice(), CommandPool);
+    for (uint32_t i = 0; i < CommandBuffers.size(); ++i)
+        CommandBuffers[i].Init(*GetDevice(), CommandPool, "Main.CommandBuffer[" + std::to_string(i) + "]");
 
     CreateSceneDescriptorSetLayout();
 
@@ -64,11 +66,12 @@ void VulkanContext::Init(void* Window)
     CreateViewportGraphicsPipeline();
     CreateSyncObjects();
 
-    VertexBuffer = std::make_unique<VulkanVertexBuffer>(*this, Vertices);
-    IndexBuffer = std::make_unique<VulkanIndexBuffer>(*this, Indices);
-    for (auto& Buffer : FallbackUniformBuffers)
-        Buffer = std::make_unique<VulkanUniformBuffer>(*this, static_cast<int>(sizeof(UniformBufferObject)));
-    Texture = std::make_unique<VulkanTexture2D>(*this, "Assets/Textures/statue.jpg");
+    VertexBuffer = std::make_unique<VulkanVertexBuffer>(*this, Vertices, "Fallback.VertexBuffer");
+    IndexBuffer = std::make_unique<VulkanIndexBuffer>(*this, Indices, "Fallback.IndexBuffer");
+    for (uint32_t i = 0; i < FallbackUniformBuffers.size(); ++i)
+        FallbackUniformBuffers[i] = std::make_unique<VulkanUniformBuffer>(*this, static_cast<int>(sizeof(UniformBufferObject)),
+                                                                          "Fallback.UBO[" + std::to_string(i) + "]");
+    Texture = std::make_unique<VulkanTexture2D>(*this, "Assets/Textures/statue.jpg", "Fallback.Texture(statue.jpg)");
 
     CreateDescriptorPool();
     CreateDescriptorSets();
@@ -294,6 +297,7 @@ void VulkanContext::CreateGraphicsPipeline()
     Info.DescriptorSetLayout = m_SceneDescriptorSetLayout;
     Info.RenderPass = RenderPass->GetVulkanRenderPass();
     Info.VulkanShaderModules = std::vector {VertShaderStageInfo, fragShaderStageInfo};
+    Info.DebugName = "Main.GraphicsPipeline";
     GraphicsPipeline.Create(Info);
 
     vkDestroyShaderModule(GetDevice()->GetLogicalDevice(), FragShaderModule, nullptr);
@@ -330,6 +334,7 @@ void VulkanContext::CreateViewportGraphicsPipeline()
     Info.ColorAttachmentCount = 2;
     Info.PushConstantRanges = {
         {VK_SHADER_STAGE_FRAGMENT_BIT, 0, static_cast<uint32_t>(sizeof(uint32_t))}};
+    Info.DebugName = "Viewport.GraphicsPipeline";
     ViewportGraphicsPipeline.Create(Info);
 
     vkDestroyShaderModule(GetDevice()->GetLogicalDevice(), FragShaderModule, nullptr);
@@ -393,7 +398,8 @@ void VulkanContext::CreateImGuiFramebuffers()
     for (size_t i = 0; i < ImageViews.size(); i++)
     {
         ImGuiFramebuffers.push_back(std::make_unique<VulkanFramebuffer>(
-            *this, ImGuiRenderPass, SwapChain.GetExtent(), std::vector<VkImageView> {ImageViews[i]}));
+            *this, ImGuiRenderPass, SwapChain.GetExtent(), std::vector<VkImageView> {ImageViews[i]},
+            "ImGui.Framebuffer[" + std::to_string(i) + "]"));
     }
 }
 
@@ -408,6 +414,8 @@ void VulkanContext::RecordCommandBuffer(VulkanRenderCommandBuffer& CB)
 
     if (m_ViewportRT)
     {
+        ScopedGpuLabel Label(CB, "Viewport.Pass");
+
         VkExtent2D VPExtent = m_ViewportRT->GetExtent();
 
         VkRenderPassBeginInfo ViewportRPInfo {};
@@ -467,11 +475,15 @@ void VulkanContext::RecordCommandBuffer(VulkanRenderCommandBuffer& CB)
         vkCmdEndRenderPass(CB.GetCommandBuffer());
     }
 
-    RenderPass->Begin(CB.GetCommandBuffer(), SwapChain.GetExtent());
-    RenderPass->End(CB.GetCommandBuffer());
+    {
+        ScopedGpuLabel Label(CB, "Main.PresentPass");
+        RenderPass->Begin(CB.GetCommandBuffer(), SwapChain.GetExtent());
+        RenderPass->End(CB.GetCommandBuffer());
+    }
 
     if (ImGui::GetCurrentContext() != nullptr && ImGui::GetDrawData())
     {
+        ScopedGpuLabel Label(CB, "ImGui.Pass", DebugColor{0.8f, 0.4f, 0.2f, 1.0f});
         VkImageMemoryBarrier Barrier {};
         Barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
         Barrier.oldLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
@@ -538,6 +550,10 @@ void VulkanContext::CreateSyncObjects()
         {
             JE_CORE_ASSERT(false, "Failed to create semaphores!")
         }
+
+        const std::string Index = std::to_string(i);
+        GetDevice()->GetDebug().SetObjectName(VK_OBJECT_TYPE_SEMAPHORE, ImageAvailableSemaphores[i], "Main.ImageAvailableSemaphore[" + Index + "]");
+        GetDevice()->GetDebug().SetObjectName(VK_OBJECT_TYPE_SEMAPHORE, RenderFinishedSemaphores[i], "Main.RenderFinishedSemaphore[" + Index + "]");
     }
 
     for (size_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++)
@@ -546,6 +562,8 @@ void VulkanContext::CreateSyncObjects()
         {
             JE_CORE_ASSERT(false, "Failed to create fences!")
         }
+
+        GetDevice()->GetDebug().SetObjectName(VK_OBJECT_TYPE_FENCE, GraphicsFences[i], "Main.InFlightFence[" + std::to_string(i) + "]");
     }
 }
 
@@ -567,6 +585,7 @@ void VulkanContext::RecreateSwapChain()
     DepthImage.reset();
 
     SwapChain.Init(m_DeviceManager->GetSurface()->GetSurface(), WindowPtr);
+    GetDevice()->GetDebug().SetObjectName(VK_OBJECT_TYPE_SWAPCHAIN_KHR, SwapChain.GetSwapChain(), "Main.Swapchain");
     CreateDepthResources();
     RenderPass->CreateRenderPass(SwapChain.GetFormat(), SwapChain.GetSwapChainImageViews(), SwapChain.GetExtent());
     CreateImGuiFramebuffers();
@@ -593,6 +612,7 @@ void VulkanContext::CreateDescriptorPool()
 
     auto Result = vkCreateDescriptorPool(GetDevice()->GetLogicalDevice(), &PoolInfo, nullptr, &DescriptorPool);
     JE_CORE_ASSERT(Result == VK_SUCCESS, "Failed to create descriptor pool!")
+    GetDevice()->GetDebug().SetObjectName(VK_OBJECT_TYPE_DESCRIPTOR_POOL, DescriptorPool, "Main.DescriptorPool");
 }
 
 void VulkanContext::CreateDescriptorSets()
@@ -609,6 +629,9 @@ void VulkanContext::CreateDescriptorSets()
     const VkDevice Device = GetDevice()->GetLogicalDevice();
     const VkResult Result = vkAllocateDescriptorSets(Device, &AllocInfo, FallbackDescriptorSets.data());
     JE_CORE_ASSERT(Result == VK_SUCCESS, "Failed to allocate fallback descriptor sets!")
+
+    for (uint32_t Frame = 0; Frame < MAX_FRAMES_IN_FLIGHT; ++Frame)
+        GetDevice()->GetDebug().SetObjectName(VK_OBJECT_TYPE_DESCRIPTOR_SET, FallbackDescriptorSets[Frame], "Fallback.DescriptorSet[" + std::to_string(Frame) + "]");
 
     VkDescriptorImageInfo ImageInfo {};
     ImageInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
@@ -643,7 +666,9 @@ void VulkanContext::CreateDepthResources()
                                                SwapChain.GetExtent().width,
                                                SwapChain.GetExtent().height,
                                                DepthFormat,
-                                               VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT);
+                                               VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
+                                               VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+                                               "Main.Depth");
 }
 VkFormat VulkanContext::FindDepthFormat()
 {
@@ -732,6 +757,7 @@ void VulkanContext::ResizeViewportFramebuffer(uint32_t Width, uint32_t Height)
         VK_IMAGE_TILING_OPTIMAL, VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT);
     Info.CreateImGuiDescriptor = true;
     Info.ImGuiLayout = VK_IMAGE_LAYOUT_GENERAL;
+    Info.DebugName = "Viewport";
     m_ViewportRT = std::make_unique<VulkanRenderTarget>(*this, Info);
 
     CreateViewportGraphicsPipeline();
@@ -777,7 +803,8 @@ int32_t VulkanContext::PickObject(int32_t X, int32_t Y)
                                             VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
                                                 VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
                                             ReadbackBuffer,
-                                            ReadbackMemory);
+                                            ReadbackMemory,
+                                            "Picking.ReadbackBuffer");
 
     const VkCommandBuffer Cmd = RHI::Vulkan::VulkanUtils::BeginSingleTimeCommands(*this);
 
@@ -946,6 +973,7 @@ void VulkanContext::CreateSceneDescriptorSetLayout()
 
     auto Result = vkCreateDescriptorSetLayout(GetDevice()->GetLogicalDevice(), &LayoutInfo, nullptr, &m_SceneDescriptorSetLayout);
     JE_CORE_ASSERT(Result == VK_SUCCESS, "Failed to create scene descriptor set layout!")
+    GetDevice()->GetDebug().SetObjectName(VK_OBJECT_TYPE_DESCRIPTOR_SET_LAYOUT, m_SceneDescriptorSetLayout, "Scene.DescriptorSetLayout");
 }
 
 void VulkanContext::DestroySceneDescriptorSetLayout()

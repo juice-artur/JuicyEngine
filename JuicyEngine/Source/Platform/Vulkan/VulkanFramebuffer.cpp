@@ -8,7 +8,8 @@ namespace JuicyEngine
 VulkanFramebuffer::VulkanFramebuffer(VulkanContext& Context,
                                      VkRenderPass RenderPass,
                                      VkExtent2D Extent,
-                                     const std::vector<VkImageView>& Attachments)
+                                     const std::vector<VkImageView>& Attachments,
+                                     std::string_view DebugName)
     : m_Context(Context), Extent(Extent)
 {
     auto Device = m_Context.GetDevice()->GetLogicalDevice();
@@ -23,7 +24,10 @@ VulkanFramebuffer::VulkanFramebuffer(VulkanContext& Context,
     info.layers = 1;
 
     VkResult Result = vkCreateFramebuffer(Device, &info, nullptr, &Framebuffer);
-    JE_CORE_ASSERT(Result == VK_SUCCESS, "Failed to create framebuffer!");
+    JE_CORE_ASSERT(Result == VK_SUCCESS, "Failed to create framebuffer!")
+
+    if (!DebugName.empty())
+        m_Context.GetDevice()->GetDebug().SetObjectName(VK_OBJECT_TYPE_FRAMEBUFFER, Framebuffer, DebugName);
 }
 
 VulkanFramebuffer::~VulkanFramebuffer()

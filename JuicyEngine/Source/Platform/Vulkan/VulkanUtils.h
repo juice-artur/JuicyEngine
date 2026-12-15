@@ -1,5 +1,6 @@
 #pragma once
 #include <vulkan/vulkan.h>
+#include <string_view>
 
 namespace JuicyEngine
 {
@@ -19,6 +20,7 @@ public:
                              VkBufferUsageFlags Usage,
                              VkMemoryPropertyFlags Properties,
                              VkBuffer& InBuffer,
-                             VkDeviceMemory& InBufferMemory);
+                             VkDeviceMemory& InBufferMemory,
+                             std::string_view DebugName = {});
 };
 } // namespace JuicyEngine::RHI::Vulkan

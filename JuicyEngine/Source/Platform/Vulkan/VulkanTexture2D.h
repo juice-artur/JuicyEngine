@@ -11,8 +11,8 @@ class VulkanContext;
 class VulkanTexture2D
 {
 public:
-    VulkanTexture2D(VulkanContext& Context, const std::string& Path);
-    VulkanTexture2D(VulkanContext& Context, const void* Pixels, int32_t Width, int32_t Height);
+    VulkanTexture2D(VulkanContext& Context, const std::string& Path, std::string_view DebugName = {});
+    VulkanTexture2D(VulkanContext& Context, const void* Pixels, int32_t Width, int32_t Height, std::string_view DebugName = {});
     ~VulkanTexture2D();
     VkSampler& GetSampler();
     VulkanImage* GetImage();
@@ -27,7 +27,7 @@ protected:
     void UploadData(VkBuffer Buffer);
 
 private:
-    void InitFromPixels(const void* Pixels, int32_t Width, int32_t InHeight);
+    void InitFromPixels(const void* Pixels, int32_t Width, int32_t InHeight, std::string_view DebugName = {});
 
 private:
     VulkanContext& m_Context;
@@ -35,5 +35,6 @@ private:
     int32_t Height;
     std::unique_ptr<VulkanImage> Image;
     VkSampler TextureSampler;
+    std::string m_DebugName;
 };
 } // namespace JuicyEngine

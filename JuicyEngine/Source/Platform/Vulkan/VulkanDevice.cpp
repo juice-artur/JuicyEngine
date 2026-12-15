@@ -1,6 +1,7 @@
 #include "VulkanDevice.h"
 
 #include <set>
+#include <string>
 
 #include "jepch.h"
 #include "VulkanSwapChain.h"
@@ -19,6 +20,12 @@ VulkanDevice::VulkanDevice(const VkInstance& Instance, const VkSurfaceKHR& Surfa
 
     vkGetDeviceQueue(LogicalDevice, QueueIndices.GraphicsFamily.value(), 0, &GraphicsQueue);
     vkGetDeviceQueue(LogicalDevice, QueueIndices.PresentFamily.value(), 0, &PresentQueue);
+
+    m_Debug.Init(LogicalDevice, true);
+    m_Debug.SetObjectName(VK_OBJECT_TYPE_DEVICE, LogicalDevice, "MainDevice");
+    m_Debug.SetObjectName(VK_OBJECT_TYPE_PHYSICAL_DEVICE, PhysicalDevice, "MainPhysicalDevice");
+    m_Debug.SetObjectName(VK_OBJECT_TYPE_QUEUE, GraphicsQueue, "GraphicsQueue");
+    m_Debug.SetObjectName(VK_OBJECT_TYPE_QUEUE, PresentQueue, "PresentQueue");
 }
 
 VulkanDevice::~VulkanDevice()

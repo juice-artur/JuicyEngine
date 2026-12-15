@@ -2,6 +2,8 @@
 
 #include "Renderer/Buffer.h"
 #include "vulkan/vulkan.h"
+#include <string>
+#include <string_view>
 
 namespace JuicyEngine
 {
@@ -26,25 +28,25 @@ protected:
 class VulkanVertexBuffer : public VertexBuffer, public VulkanBuffer
 {
 public:
-    VulkanVertexBuffer(VulkanContext& Context, const std::vector<Vertex>& Vertexes);
+    VulkanVertexBuffer(VulkanContext& Context, const std::vector<Vertex>& Vertexes, std::string_view DebugName = {});
     ~VulkanVertexBuffer() override;
 };
 
 class VulkanIndexBuffer : public IndexBuffer, public VulkanBuffer
 {
 public:
-    VulkanIndexBuffer(VulkanContext& Context, const std::vector<uint16_t>& Indexes);
-    VulkanIndexBuffer(VulkanContext& Context, const std::vector<uint32_t>& Indexes);
+    VulkanIndexBuffer(VulkanContext& Context, const std::vector<uint16_t>& Indexes, std::string_view DebugName = {});
+    VulkanIndexBuffer(VulkanContext& Context, const std::vector<uint32_t>& Indexes, std::string_view DebugName = {});
     ~VulkanIndexBuffer() override;
 
 private:
-    void Init(const void* Source, size_t Count, size_t ElementSize);
+    void Init(const void* Source, size_t Count, size_t ElementSize, std::string_view DebugName);
 };
 
 class VulkanUniformBuffer : public UniformBuffer, public VulkanBuffer
 {
 public:
-    VulkanUniformBuffer(VulkanContext& Context, int Size);
+    VulkanUniformBuffer(VulkanContext& Context, int Size, std::string_view DebugName = {});
     ~VulkanUniformBuffer() override;
     void UploadData(int Size, void* Data) override;
 };

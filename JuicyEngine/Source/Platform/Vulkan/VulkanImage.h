@@ -1,5 +1,7 @@
 #pragma once
 
+#include <string>
+#include <string_view>
 #include <vulkan/vulkan.h>
 
 namespace JuicyEngine
@@ -14,7 +16,8 @@ public:
                 uint32_t height,
                 VkFormat format,
                 VkImageUsageFlags usage,
-                VkMemoryPropertyFlags props = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+                VkMemoryPropertyFlags props = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+                std::string_view DebugName = {});
     ~VulkanImage();
 
     VulkanImage(const VulkanImage&) = delete;
@@ -26,6 +29,8 @@ public:
     VkImageView GetImageView() const;
     VkFormat GetFormat() const;
     VkExtent2D GetExtent() const;
+
+    void SetDebugName(std::string_view Name);
 
     void TransitionLayout(VkCommandBuffer Cmd,
                           VkImageLayout OldLayout,
@@ -56,6 +61,7 @@ private:
     VkFormat Format;
     uint32_t Width;
     uint32_t Height;
+    std::string m_DebugName;
 };
 
 } // namespace JuicyEngine

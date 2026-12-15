@@ -9,21 +9,21 @@
 
 namespace JuicyEngine
 {
-VulkanTexture2D::VulkanTexture2D(VulkanContext& Context, const std::string& Path)
-    : m_Context(Context)
+VulkanTexture2D::VulkanTexture2D(VulkanContext& Context, const std::string& Path, std::string_view DebugName)
+    : m_Context(Context), m_DebugName(DebugName.empty() ? Path : std::string(DebugName))
 {
     int TexChannels = 0;
     stbi_uc* Pixels = stbi_load(Path.c_str(), &Width, &Height, &TexChannels, STBI_rgb_alpha);
     JE_CORE_ASSERT(Pixels, "Failed to load texture image!")
 
-    InitFromPixels(Pixels, Width, Height);
+    InitFromPixels(Pixels, Width, Height, m_DebugName);
     stbi_image_free(Pixels);
 }
 
-VulkanTexture2D::VulkanTexture2D(VulkanContext& Context, const void* Pixels, int32_t InWidth, int32_t InHeight)
-    : m_Context(Context)
+VulkanTexture2D::VulkanTexture2D(VulkanContext& Context, const void* Pixels, int32_t InWidth, int32_t InHeight, std::string_view DebugName)
+    : m_Context(Context), m_DebugName(DebugName)
 {
-    InitFromPixels(Pixels, InWidth, InHeight);
+    InitFromPixels(Pixels, InWidth, InHeight, m_DebugName);
 }
 
 VulkanTexture2D::~VulkanTexture2D()
@@ -53,6 +53,11 @@ void VulkanTexture2D::CreateTextureSampler()
 
     auto Result = vkCreateSampler(m_Context.GetDevice()->GetLogicalDevice(), &SamplerInfo, nullptr, &TextureSampler);
     JE_CORE_ASSERT(Result == VK_SUCCESS, "Failed to create texture sampler!")
+
+    if (!m_DebugName.empty())
+    {
+        m_Context.GetDevice()->GetDebug().SetObjectName(VK_OBJECT_TYPE_SAMPLER, TextureSampler, m_DebugName + ".Sampler");
+    }
 }
 
 void VulkanTexture2D::UploadData(VkBuffer Buffer)
@@ -75,7 +80,7 @@ void VulkanTexture2D::UploadData(VkBuffer Buffer)
     RHI::Vulkan::VulkanUtils::EndSingleTimeCommands(m_Context, CommandBuffer);
 }
 
-void VulkanTexture2D::InitFromPixels(const void* Pixels, int32_t InWidth, int32_t InHeight)
+void VulkanTexture2D::InitFromPixels(const void* Pixels, int32_t InWidth, int32_t InHeight, std::string_view DebugName)
 {
     Width = InWidth;
     Height = InHeight;
@@ -90,7 +95,8 @@ void VulkanTexture2D::InitFromPixels(const void* Pixels, int32_t InWidth, int32_
                                             VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
                                             VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
                                             StagingBuffer,
-                                            StagingBufferMemory);
+                                            StagingBufferMemory,
+                                            DebugName.empty() ? std::string_view {} : std::string(DebugName) + ".Staging");
 
     void* Data = nullptr;
     vkMapMemory(m_Context.GetDevice()->GetLogicalDevice(), StagingBufferMemory, 0, ImageSize, 0, &Data);
@@ -102,7 +108,8 @@ void VulkanTexture2D::InitFromPixels(const void* Pixels, int32_t InWidth, int32_
                                 Height,
                                 VK_FORMAT_R8G8B8A8_SRGB,
                                 VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
-                                VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT));
+                                VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+                                DebugName));
 
     Image->TransitionLayoutImmediate(VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
     UploadData(StagingBuffer);

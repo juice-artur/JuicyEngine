@@ -1,6 +1,7 @@
 #pragma once
 
 #include <vulkan/vulkan.h>
+#include <string_view>
 #include <vector>
 
 namespace JuicyEngine
@@ -13,7 +14,8 @@ public:
     VulkanFramebuffer(VulkanContext& Context,
                       VkRenderPass RenderPass,
                       VkExtent2D Extent,
-                      const std::vector<VkImageView>& Attachments);
+                      const std::vector<VkImageView>& Attachments,
+                      std::string_view DebugName = {});
     ~VulkanFramebuffer();
 
     VulkanFramebuffer(VulkanFramebuffer&& Other) noexcept;
