@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <limits>
 #include <string>
 
@@ -9,6 +10,11 @@
 
 namespace JuicyEngine
 {
+
+struct IDComponent
+{
+    std::uint64_t Value = 0;
+};
 
 struct TagComponent
 {
@@ -22,10 +28,7 @@ struct TransformComponent
 
 struct MeshRendererComponent
 {
-    using MeshHandle = std::size_t;
-    static constexpr MeshHandle InvalidMesh = (std::numeric_limits<MeshHandle>::max)();
-
-    MeshHandle MeshHandleValue = InvalidMesh;
+    std::filesystem::path MeshAssetPath;
 };
 
 } // namespace JuicyEngine

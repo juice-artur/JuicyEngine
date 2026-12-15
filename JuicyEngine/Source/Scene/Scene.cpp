@@ -7,12 +7,27 @@
 namespace JuicyEngine
 {
 
+std::uint64_t Scene::NewID()
+{
+    return m_NextID++;
+}
+
 entt::entity Scene::CreateEntity(std::string Name)
 {
+    return CreateEntityWithID(NewID(), std::move(Name));
+}
+
+entt::entity Scene::CreateEntityWithID(std::uint64_t ID, std::string Name)
+{
     const entt::entity Entity = m_Registry.create();
+    m_Registry.emplace<IDComponent>(Entity, ID);
     m_Registry.emplace<TagComponent>(Entity, std::move(Name));
     m_Registry.emplace<TransformComponent>(Entity);
     m_Entities.push_back(Entity);
+
+    if (ID >= m_NextID)
+        m_NextID = ID + 1;
+
     return Entity;
 }
 
@@ -33,13 +48,13 @@ entt::entity Scene::DuplicateEntity(entt::entity Source)
 
     const std::string Name = GetTag(Source).Name + " Copy";
     const glm::mat4 Transform = GetTransform(Source).Matrix;
-    const auto* Renderer = m_Registry.try_get<MeshRendererComponent>(Source);
+    const MeshRendererComponent* MeshRenderer = TryGetComponent<MeshRendererComponent>(Source);
 
     const entt::entity Copy = CreateEntity(Name);
     GetTransform(Copy).Matrix = Transform;
 
-    if (Renderer != nullptr)
-        m_Registry.emplace<MeshRendererComponent>(Copy, *Renderer);
+    if (MeshRenderer != nullptr)
+        AddComponent<MeshRendererComponent>(Copy, *MeshRenderer);
 
     return Copy;
 }
@@ -58,11 +73,22 @@ void Scene::Clear()
 {
     m_Registry.clear();
     m_Entities.clear();
+    m_NextID = 1;
 }
 
 bool Scene::IsValid(entt::entity Entity) const
 {
     return m_Registry.valid(Entity);
+}
+
+IDComponent& Scene::GetID(entt::entity Entity)
+{
+    return m_Registry.get<IDComponent>(Entity);
+}
+
+const IDComponent& Scene::GetID(entt::entity Entity) const
+{
+    return m_Registry.get<IDComponent>(Entity);
 }
 
 TagComponent& Scene::GetTag(entt::entity Entity)
@@ -87,10 +113,7 @@ const TransformComponent& Scene::GetTransform(entt::entity Entity) const
 
 const MeshRendererComponent* Scene::TryGetMeshRenderer(entt::entity Entity) const
 {
-    if (!IsValid(Entity))
-        return nullptr;
-
-    return m_Registry.try_get<MeshRendererComponent>(Entity);
+    return TryGetComponent<MeshRendererComponent>(Entity);
 }
 
 } // namespace JuicyEngine

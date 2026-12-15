@@ -44,6 +44,8 @@ set(SOURCES
     Source/Scene/Components.h
     Source/Scene/Scene.h
     Source/Scene/Scene.cpp
+    Source/Scene/SceneRenderer.h
+    Source/Scene/SceneRenderer.cpp
     Source/Platform/Vulkan/VulkanContext.h
     Source/Platform/Vulkan/VulkanContext.cpp
     Source/Platform/Vulkan/VulkanDevice.h

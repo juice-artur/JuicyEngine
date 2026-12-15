@@ -2,6 +2,7 @@
 
 #include "Core/Layer.h"
 #include "Scene/Scene.h"
+#include "Scene/SceneRenderer.h"
 #include <imgui.h>
 #include <ImGuizmo.h>
 #include <string>
@@ -45,6 +46,7 @@ private:
     bool m_ViewportHovered = false;
     
     Scene m_Scene;
+    SceneRenderer m_SceneRenderer;
     entt::entity m_SelectedEntity = entt::null;
     ImGuizmo::OPERATION m_GizmoOperation = ImGuizmo::TRANSLATE;
     ImGuizmo::MODE m_GizmoMode = ImGuizmo::WORLD;
