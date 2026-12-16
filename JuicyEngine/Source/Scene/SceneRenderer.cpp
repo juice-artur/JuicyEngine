@@ -6,6 +6,7 @@
 #include "Core/Log.h"
 
 #include <vector>
+#include "Core/Core.h"
 
 namespace JuicyEngine
 {
@@ -71,7 +72,7 @@ void SceneRenderer::Prune()
 
     for (const auto& [EntityID, Instance] : m_Instances)
     {
-        (void)Instance;
+        UNUSED(Instance);
         bool Keep = false;
         m_Scene.ForEach<IDComponent, MeshRendererComponent>(
             [&](entt::entity, IDComponent& ID, MeshRendererComponent&)

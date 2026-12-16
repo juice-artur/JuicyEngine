@@ -51,7 +51,7 @@ void LinuxWindow::Shutdown()
 
 void LinuxWindow::OnUpdate(float DeltaTime)
 {
-    (void)(DeltaTime);
+    UNUSED(DeltaTime);
     SDL_Event event;
     while (SDL_PollEvent(&event))
     {

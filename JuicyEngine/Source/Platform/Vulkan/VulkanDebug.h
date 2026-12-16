@@ -23,9 +23,9 @@ public:
 #if JE_ENABLE_GPU_DEBUG_INFO
         SetObjectNameRaw(Type, ToUint64(Object), Name);
 #else
-        (void) Type;
-        (void) Object;
-        (void) Name;
+        UNUSED(Type);
+        UNUSED(Object);
+        UNUSED(Name);
 #endif
     }
 

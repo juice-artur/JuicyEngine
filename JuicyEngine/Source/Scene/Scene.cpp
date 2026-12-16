@@ -5,6 +5,7 @@
 #include <utility>
 #include <atomic>
 #include <random>
+#include "Core/Core.h"
 
 namespace JuicyEngine
 {
@@ -73,7 +74,7 @@ entt::entity Scene::DuplicateEntity(entt::entity Source)
     {
         for (const auto& [Type, Policy] : m_CopyPolicies)
         {
-            (void)Type;
+            UNUSED(Type);
             Policy(*this, Source, *this, Copy);
         }
     }
@@ -154,7 +155,7 @@ void Scene::OnRuntimeUpdate(float DeltaTime)
 {
     if (!m_IsRunning)
         return;
-    (void)DeltaTime;
+    UNUSED(DeltaTime);
 }
 
 void Scene::OnRuntimeStop()
@@ -184,7 +185,7 @@ std::unique_ptr<Scene> Scene::Clone() const
 
         for (const auto& [Type, Policy] : m_CopyPolicies)
         {
-            (void)Type;
+            UNUSED(Type);
             Policy(*this, Source, *Result, Destination);
         }
     }

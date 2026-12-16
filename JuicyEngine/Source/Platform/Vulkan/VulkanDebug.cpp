@@ -27,7 +27,7 @@ void VulkanDebug::Init(VkDevice Device, bool DebugUtilsEnabled)
     m_InsertLabel = reinterpret_cast<PFN_vkCmdInsertDebugUtilsLabelEXT>(
         vkGetDeviceProcAddr(Device, "vkCmdInsertDebugUtilsLabelEXT"));
 #else
-    (void) DebugUtilsEnabled;
+    UNUSED(DebugUtilsEnabled);
 #endif
 }
 
@@ -47,9 +47,9 @@ void VulkanDebug::SetObjectNameRaw(VkObjectType Type, uint64_t Object, std::stri
 
     m_SetName(m_Device, &Info);
 #else
-    (void) Type;
-    (void) Object;
-    (void) Name;
+    UNUSED(Type);
+    UNUSED(Object);
+    UNUSED(Name);
 #endif
 }
 
@@ -72,9 +72,9 @@ void VulkanDebug::BeginLabel(VkCommandBuffer Commands, std::string_view Name, De
 
     m_BeginLabel(Commands, &Label);
 #else
-    (void) Commands;
-    (void) Name;
-    (void) Color;
+    UNUSED(Commands);
+    UNUSED(Name);
+    UNUSED(Color);
 #endif
 }
 
@@ -84,7 +84,7 @@ void VulkanDebug::EndLabel(VkCommandBuffer Commands) const
     if (m_BeginLabel && m_EndLabel && Commands != VK_NULL_HANDLE)
         m_EndLabel(Commands);
 #else
-    (void) Commands;
+    UNUSED(Commands);
 #endif
 }
 
@@ -106,9 +106,9 @@ void VulkanDebug::InsertLabel(VkCommandBuffer Commands, std::string_view Name, D
 
     m_InsertLabel(Commands, &Label);
 #else
-    (void) Commands;
-    (void) Name;
-    (void) Color;
+    UNUSED(Commands);
+    UNUSED(Name);
+    UNUSED(Color);
 #endif
 }
 
