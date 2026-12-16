@@ -49,7 +49,7 @@ void WindowsWindow::Shutdown()
     SDL_DestroyWindow(m_Window);
 }
 
-void WindowsWindow::OnUpdate()
+void WindowsWindow::OnUpdate(float DeltaTime)
 {
     SDL_Event event;
     while (SDL_PollEvent(&event))

@@ -24,7 +24,7 @@ public:
 
     void OnAttach() override;
     void OnDetach() override;
-    void OnUpdate() override;
+    void OnUpdate(float DeltaTime) override;
     void OnEvent(Event& event) override;
 
 private:
@@ -41,13 +41,19 @@ private:
     void ExecuteAction();
     void DrawUnsavedDialog();
     std::string SceneSnapshot() const;
-    std::string m_SavedSnapshot;
-    bool m_Dirty = false;
-    bool m_WaitingForSave = false;
-    DocumentAction m_PendingAction = DocumentAction::None;
-    std::filesystem::path m_PendingPath;
+
+
+    void StartRuntime();
+    void StopRuntime();
+    void SetActiveScene(Scene& SceneRef);
 
 private:
+    enum class SceneState
+    {
+        Edit,
+        Play
+    };
+
     Window& m_Window;
     Application& m_Application;
     Viewport& m_Viewport;
@@ -57,13 +63,24 @@ private:
     bool first_frame = true;
     bool m_ViewportHovered = false;
     
-    Scene m_Scene;
     std::filesystem::path m_ScenePath;
-    SceneRenderer m_SceneRenderer;
     entt::entity m_SelectedEntity = entt::null;
     ImGuizmo::OPERATION m_GizmoOperation = ImGuizmo::TRANSLATE;
     ImGuizmo::MODE m_GizmoMode = ImGuizmo::WORLD;
 
     std::vector<std::string> m_ConsoleLog;
+
+    std::string m_SavedSnapshot;
+    bool m_Dirty = false;
+    bool m_WaitingForSave = false;
+    DocumentAction m_PendingAction = DocumentAction::None;
+    std::filesystem::path m_PendingPath;
+
+    SceneState m_SceneState = SceneState::Edit;
+    std::unique_ptr<Scene> m_EditorScene = std::make_unique<Scene>();
+    std::unique_ptr<Scene> m_RuntimeScene;
+
+    Scene* m_ActiveScene = nullptr;
+    std::unique_ptr<SceneRenderer> m_SceneRenderer;
 };
 } // namespace JuicyEngine

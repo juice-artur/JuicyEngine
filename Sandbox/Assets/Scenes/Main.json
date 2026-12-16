@@ -1,0 +1,30 @@
+{
+  "entities": [
+    {
+      "mesh": {
+        "asset": "Models/fox_-_low_poly_stylized_game_asset__nilo_ai/scene.gltf"
+      },
+      "name": "Empty Entity",
+      "transform": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        2.6059350967407227,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "uuid": "b09d07ee-6cbc-494c-9230-71a406193f81"
+    }
+  ],
+  "version": 1
+}

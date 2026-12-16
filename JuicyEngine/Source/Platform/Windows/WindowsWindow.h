@@ -11,7 +11,7 @@ class WindowsWindow : public Window
 public:
     WindowsWindow(const WindowProps& props);
     ~WindowsWindow() override;
-    void OnUpdate() override;
+    void OnUpdate(float DeltaTime) override;
     inline unsigned int GetWidth() const override
     {
         return m_Data.Width;

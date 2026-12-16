@@ -84,9 +84,9 @@ EditorLayer::EditorLayer(Window& Window,
       m_Application(Application),
       m_Viewport(Viewport),
       m_MeshLibrary(MeshLibrary),
-      m_Camera(Camera),
-      m_SceneRenderer(m_Scene, m_MeshLibrary)
+      m_Camera(Camera)
 {
+    SetActiveScene(*m_EditorScene);
 }
 
 EditorLayer::~EditorLayer() {}
@@ -95,12 +95,22 @@ void EditorLayer::OnAttach() { m_SavedSnapshot = SceneSnapshot(); }
 
 void EditorLayer::OnDetach()
 {
-    // Release renderer-owned instances before scene/resources are torn down.
-    m_SceneRenderer.Clear();
-    m_Scene.Clear();
+    if (m_RuntimeScene)
+        m_RuntimeScene->OnRuntimeStop();
+
+    if (m_SceneRenderer)
+    {
+        m_SceneRenderer->Clear();
+        m_SceneRenderer.reset();
+    }
+
+    m_ActiveScene = nullptr;
+    m_RuntimeScene.reset();
+    m_EditorScene->Clear();
+    m_SceneState = SceneState::Edit;
 }
 
-void EditorLayer::OnUpdate()
+void EditorLayer::OnUpdate(float DeltaTime)
 {
     std::vector<SceneFileRequest> Requests;
     {
@@ -124,7 +134,7 @@ void EditorLayer::OnUpdate()
                 RequestAction(DocumentAction::Open, Request.Path);
         }
     }
-    if (!m_Scene.IsValid(m_SelectedEntity))
+    if (!m_ActiveScene->IsValid(m_SelectedEntity))
         m_SelectedEntity = entt::null;
 
     ImGuiDockNodeFlags dockspace_flags = ImGuiDockNodeFlags_None;
@@ -180,22 +190,28 @@ void EditorLayer::OnUpdate()
     std::size_t Loaded = 0;
     for (const auto& Import : PendingImports)
     {
+        if (m_SceneState != SceneState::Edit)
+        {
+            AddLog("Mesh import cancelled: runtime is active");
+            continue;
+        }
+
         entt::entity Entity = entt::null;
         if (Import.TargetEntityID != 0)
         {
-            m_Scene.ForEach<IDComponent>([&](entt::entity Candidate, IDComponent& ID)
+            m_ActiveScene->ForEach<IDComponent>([&](entt::entity Candidate, IDComponent& ID)
             {
                 if (Entity == entt::null && ID.Value == Import.TargetEntityID)
                     Entity = Candidate;
             });
 
-            if (!m_Scene.IsValid(Entity))
+            if (!m_ActiveScene->IsValid(Entity))
             {
                 AddLog("Mesh import cancelled: target entity no longer exists");
                 continue;
             }
 
-            if (m_SceneRenderer.SetMeshAsset(Entity, Import.Path, false))
+            if (m_SceneRenderer->SetMeshAsset(Entity, Import.Path, false))
             {
                 ++Loaded;
                 m_SelectedEntity = Entity;
@@ -208,8 +224,8 @@ void EditorLayer::OnUpdate()
         }
 
         const std::string Name = Import.Path.stem().string().empty() ? "Mesh" : Import.Path.stem().string();
-        Entity = m_Scene.CreateEntity(Name);
-        if (m_SceneRenderer.SetMeshAsset(Entity, Import.Path, true))
+        Entity = m_ActiveScene->CreateEntity(Name);
+        if (m_SceneRenderer->SetMeshAsset(Entity, Import.Path, true))
         {
             ++Loaded;
             m_SelectedEntity = Entity;
@@ -217,7 +233,7 @@ void EditorLayer::OnUpdate()
         else
         {
             // Keep scene clean when import fails.
-            m_Scene.DestroyEntity(Entity);
+            m_ActiveScene->DestroyEntity(Entity);
             AddLog("Failed to load mesh: " + Import.Path.string());
         }
     }
@@ -244,12 +260,12 @@ void EditorLayer::OnUpdate()
             if (ImGui::MenuItem("Save As..."))
                 OpenSceneDialog(true);
             ImGui::Separator();
-            if (ImGui::MenuItem("Open Meshes..."))
+            if (ImGui::MenuItem("Open Meshes...", nullptr, false, m_SceneState == SceneState::Edit))
             {
                 OpenMeshImportDialog(entt::null);
             }
 
-            if (ImGui::MenuItem("Clear Scene", nullptr, false, m_Scene.GetEntityCount() > 0))
+            if (ImGui::MenuItem("Clear Scene", nullptr, false, m_EditorScene->GetEntityCount() > 0))
                 RequestAction(DocumentAction::Clear);
 
             if (ImGui::MenuItem("Exit"))
@@ -260,14 +276,33 @@ void EditorLayer::OnUpdate()
         }
         ImGui::EndMenuBar();
     }
+
+    ImGui::Begin("Runtime");
+
+    if (m_SceneState == SceneState::Edit)
+    {
+        if (ImGui::Button("Play"))
+            StartRuntime();
+    }
+    else
+    {
+        if (ImGui::Button("Stop"))
+            StopRuntime();
+    }
+
+    ImGui::Text("Delta time: %.4f s", DeltaTime);
+    ImGui::End();
+
+    if (m_SceneState == SceneState::Play)
+        m_RuntimeScene->OnRuntimeUpdate(DeltaTime);
+
     DrawSceneHierarchy();
     DrawInspector();
 
-    ImGui::Begin("FPS");
-    ImGui::Text("FPS: %.1f", ImGui::GetIO().Framerate);
-    ImGui::Text("Frame time: %.3f ms", ImGui::GetIO().DeltaTime * 1000.0f);
-    ImGui::Text("Delta time: %.4f s", ImGui::GetIO().DeltaTime);
-    ImGui::End();
+    m_SceneRenderer->Sync();
+
+    m_Dirty = SceneSnapshot() != m_SavedSnapshot;
+
 
     const bool ViewportVisible = ImGui::Begin("Scene Viewport");
     m_ViewportHovered = false;
@@ -328,7 +363,7 @@ void EditorLayer::OnUpdate()
             }
         }
 
-        if (m_Scene.IsValid(m_SelectedEntity))
+        if (m_ActiveScene->IsValid(m_SelectedEntity))
         {
             ImGuizmo::SetDrawlist();
             ImGuizmo::SetOrthographic(false);
@@ -346,7 +381,7 @@ void EditorLayer::OnUpdate()
                     ImageSize.x / ImageSize.y);
                 
             auto& Transform =
-                m_Scene.GetTransform(m_SelectedEntity);
+                m_ActiveScene->GetTransform(m_SelectedEntity);
                 
             ImGuizmo::Manipulate(
                 glm::value_ptr(View),
@@ -358,7 +393,7 @@ void EditorLayer::OnUpdate()
 
         if (ImageHovered &&
             ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
-            (!m_Scene.IsValid(m_SelectedEntity) || (!ImGuizmo::IsOver() && !ImGuizmo::IsUsing())) &&
+            (!m_ActiveScene->IsValid(m_SelectedEntity) || (!ImGuizmo::IsOver() && !ImGuizmo::IsUsing())) &&
             ImageSize.x > 0.0f && ImageSize.y > 0.0f)
         {
             const ViewportSize VP = m_Viewport.GetSize();
@@ -377,18 +412,18 @@ void EditorLayer::OnUpdate()
 
                 const int32_t Picked = m_Viewport.PickObject(PixelX, PixelY);
                 const entt::entity PickedEntity = (Picked >= 0)
-                    ? m_SceneRenderer.FindEntityByMeshHandle(static_cast<MeshLibrary::MeshHandle>(Picked))
+                    ? m_SceneRenderer->FindEntityByMeshHandle(static_cast<MeshLibrary::MeshHandle>(Picked))
                     : entt::null;
 
                 if (PickedEntity != m_SelectedEntity)
                 {
                     m_SelectedEntity = PickedEntity;
                 
-                    if (m_Scene.IsValid(m_SelectedEntity))
+                    if (m_ActiveScene->IsValid(m_SelectedEntity))
                     {
                         AddLog(
                             "Selected: " +
-                            m_Scene.GetTag(m_SelectedEntity).Name);
+                            m_ActiveScene->GetTag(m_SelectedEntity).Name);
                     }
                     else
                     {
@@ -409,7 +444,7 @@ void EditorLayer::OnUpdate()
 
     ImGui::End();
 
-    m_SceneRenderer.Sync();
+    m_SceneRenderer->Sync();
     m_Dirty = SceneSnapshot() != m_SavedSnapshot;
     DrawUnsavedDialog();
 }
@@ -424,18 +459,18 @@ void EditorLayer::DrawSceneHierarchy()
 
     if (ImGui::Button("Create Empty"))
     {
-        m_SelectedEntity = m_Scene.CreateEntity();
-        AddLog("Created: " + m_Scene.GetTag(m_SelectedEntity).Name);
+        m_SelectedEntity = m_ActiveScene->CreateEntity();
+        AddLog("Created: " + m_ActiveScene->GetTag(m_SelectedEntity).Name);
     }
 
-    ImGui::Text("Objects: %zu", m_Scene.GetEntityCount());
+    ImGui::Text("Objects: %zu", m_ActiveScene->GetEntityCount());
     ImGui::Separator();
 
     entt::entity PendingDuplicate = entt::null;
     entt::entity PendingDelete = entt::null;
-    for (const auto Entity : m_Scene.GetEntities())
+    for (const auto Entity : m_ActiveScene->GetEntities())
     {
-        const auto& Tag = m_Scene.GetTag(Entity);
+        const auto& Tag = m_ActiveScene->GetTag(Entity);
         const auto ID = std::to_string(entt::to_integral(Entity));
         ImGui::PushID(ID.c_str());
         // The hidden label keeps the widget identity stable while renaming.
@@ -445,9 +480,9 @@ void EditorLayer::DrawSceneHierarchy()
 
         if (ImGui::BeginPopupContextItem("EntityActions"))
         {
-            if (ImGui::MenuItem("Duplicate"))
+            if (ImGui::MenuItem("Duplicate", nullptr, false, m_SceneState == SceneState::Edit))
                 PendingDuplicate = Entity;
-            if (ImGui::MenuItem("Delete"))
+            if (ImGui::MenuItem("Delete", nullptr, false, m_SceneState == SceneState::Edit))
                 PendingDelete = Entity;
             ImGui::EndPopup();
         }
@@ -472,7 +507,7 @@ void EditorLayer::DrawInspector()
 
     ImGui::TextUnformatted(g_MeshStatus.c_str());
     ImGui::Separator();
-    if (!m_Scene.IsValid(m_SelectedEntity))
+    if (!m_ActiveScene->IsValid(m_SelectedEntity))
     {
         ImGui::TextUnformatted("No object selected");
         ImGui::End();
@@ -482,26 +517,30 @@ void EditorLayer::DrawInspector()
     const auto Entity = m_SelectedEntity;
     const auto ID = std::to_string(entt::to_integral(Entity));
     ImGui::PushID(ID.c_str());
-    auto& Tag = m_Scene.GetTag(Entity);
-    auto& Transform = m_Scene.GetTransform(Entity);
+    auto& Tag = m_ActiveScene->GetTag(Entity);
+    auto& Transform = m_ActiveScene->GetTransform(Entity);
     ImGui::InputText("Name", &Tag.Name);
 
-    const auto* Renderer = m_Scene.TryGetMeshRenderer(Entity);
+    const auto* Renderer = m_ActiveScene->TryGetMeshRenderer(Entity);
     bool RemoveMeshComponent = false;
     if (Renderer != nullptr)
     {
         ImGui::TextUnformatted("Type: Mesh entity");
         ImGui::TextWrapped("Asset: %s", Renderer->MeshAssetPath.empty() ? "<none>" : Renderer->MeshAssetPath.string().c_str());
+        ImGui::BeginDisabled(m_SceneState != SceneState::Edit);
         if (ImGui::Button("Replace Mesh..."))
             OpenMeshImportDialog(Entity);
+        ImGui::EndDisabled();
         ImGui::SameLine();
         RemoveMeshComponent = ImGui::Button("Remove Mesh");
     }
     else
     {
         ImGui::TextUnformatted("Type: Empty entity");
+        ImGui::BeginDisabled(m_SceneState != SceneState::Edit);
         if (ImGui::Button("Add Mesh..."))
             OpenMeshImportDialog(Entity);
+        ImGui::EndDisabled();
     }
     ImGui::SeparatorText("Transform");
 
@@ -526,16 +565,18 @@ void EditorLayer::DrawInspector()
         Transform.Matrix = glm::mat4(1.0f);
 
     ImGui::Separator();
+    ImGui::BeginDisabled(m_SceneState != SceneState::Edit);
     const bool Duplicate = ImGui::Button("Duplicate");
     ImGui::SameLine();
     const bool Delete = ImGui::Button("Delete");
+    ImGui::EndDisabled();
     ImGui::PopID();
     ImGui::End();
 
     // Component references above must not be used after either action.
     if (RemoveMeshComponent)
     {
-        if (m_SceneRenderer.RemoveMesh(Entity))
+        if (m_SceneRenderer->RemoveMesh(Entity))
             AddLog("Removed mesh from entity");
         else
             AddLog("Failed to remove mesh from entity");
@@ -549,30 +590,29 @@ void EditorLayer::DrawInspector()
 
 void EditorLayer::DuplicateEntity(entt::entity Entity)
 {
-    if (!m_Scene.IsValid(Entity))
+    if (m_SceneState != SceneState::Edit || !m_ActiveScene->IsValid(Entity))
         return;
 
-    const auto Copy = m_Scene.DuplicateEntity(Entity);
+    const auto Copy = m_ActiveScene->DuplicateEntity(Entity);
     if (Copy == entt::null)
     {
         AddLog("Duplicate failed");
         return;
     }
 
-    // SceneRenderer will lazily create a renderer instance for the copied mesh asset reference.
-    m_SceneRenderer.Sync();
+    m_SceneRenderer->Sync();
 
     m_SelectedEntity = Copy;
-    AddLog("Duplicated: " + m_Scene.GetTag(Copy).Name);
+    AddLog("Duplicated: " + m_ActiveScene->GetTag(Copy).Name);
 }
 
 void EditorLayer::DeleteEntity(entt::entity Entity)
 {
-    if (!m_Scene.IsValid(Entity))
+    if (m_SceneState != SceneState::Edit || !m_ActiveScene->IsValid(Entity))
         return;
 
-    const auto Name = m_Scene.GetTag(Entity).Name;
-    if (!m_SceneRenderer.DestroyEntity(Entity))
+    const auto Name = m_ActiveScene->GetTag(Entity).Name;
+    if (!m_SceneRenderer->DestroyEntity(Entity))
     {
         AddLog("Delete failed: " + Name);
         return;
@@ -603,14 +643,17 @@ void EditorLayer::OnEvent(Event& event)
 
 void EditorLayer::OpenMeshImportDialog(entt::entity TargetEntity)
 {
+    if (m_SceneState != SceneState::Edit)
+        return;
+
     static const SDL_DialogFileFilter Filters[] = {
         {"glTF / GLB", "gltf;glb"},
         {"All files", "*"},
     };
 
     std::uint64_t* UserData = nullptr;
-    if (TargetEntity != entt::null && m_Scene.IsValid(TargetEntity))
-        UserData = new std::uint64_t(m_Scene.GetID(TargetEntity).Value);
+    if (TargetEntity != entt::null && m_ActiveScene->IsValid(TargetEntity))
+        UserData = new std::uint64_t(m_ActiveScene->GetID(TargetEntity).Value);
 
     SDL_ShowOpenFileDialog(OnMeshFilesSelected,
                            UserData,
@@ -627,7 +670,7 @@ bool EditorLayer::SaveScene(const std::filesystem::path& Path)
     std::string Error;
     auto Destination = Path;
     if (!Destination.has_extension()) Destination += ".json";
-    if (SceneSerializer::Save(m_Scene, Destination, Error))
+    if (SceneSerializer::Save(*m_EditorScene, Destination, Error))
     {
         m_ScenePath = Destination;
         m_SavedSnapshot = SceneSnapshot();
@@ -644,14 +687,14 @@ std::string EditorLayer::SceneSnapshot() const
 {
     std::ostringstream Out;
     Out << std::hexfloat;
-    for (auto Entity : m_Scene.GetEntities())
+    for (auto Entity : m_EditorScene->GetEntities())
     {
-        Out << std::quoted(m_Scene.GetID(Entity).UUID)
-            << std::quoted(m_Scene.GetTag(Entity).Name);
-        const auto& Matrix = m_Scene.GetTransform(Entity).Matrix;
+        Out << std::quoted(m_EditorScene->GetID(Entity).UUID)
+            << std::quoted(m_EditorScene->GetTag(Entity).Name);
+        const auto& Matrix = m_EditorScene->GetTransform(Entity).Matrix;
         for (int C = 0; C < 4; ++C)
             for (int R = 0; R < 4; ++R) Out << ' ' << Matrix[C][R];
-        const auto* Mesh = m_Scene.TryGetMeshRenderer(Entity);
+        const auto* Mesh = m_EditorScene->TryGetMeshRenderer(Entity);
         Out << ' ' << (Mesh != nullptr);
         if (Mesh) Out << std::quoted(Mesh->MeshAssetPath.generic_string());
         Out << '\n';
@@ -687,20 +730,22 @@ void EditorLayer::ExecuteAction()
             AddLog("Open failed: " + Error);
             return;
         }
-        m_SceneRenderer.Clear();
-        m_Scene = std::move(*Loaded);
+        StopRuntime();
+        m_SceneRenderer->Clear();
+        *m_EditorScene = std::move(*Loaded);
         m_ScenePath = m_PendingPath;
     }
     else
     {
-        m_SceneRenderer.Clear();
-        m_Scene.Clear();
+        StopRuntime();
+        m_SceneRenderer->Clear();
+        m_EditorScene->Clear();
         if (Action == DocumentAction::New) m_ScenePath.clear();
     }
     m_SelectedEntity = entt::null;
     if (Action != DocumentAction::Clear) m_SavedSnapshot = SceneSnapshot();
     m_Dirty = SceneSnapshot() != m_SavedSnapshot;
-    m_SceneRenderer.Sync();
+    m_SceneRenderer->Sync();
 }
 
 void EditorLayer::DrawUnsavedDialog()
@@ -758,5 +803,46 @@ void EditorLayer::AddLog(std::string Message)
     m_ConsoleLog.push_back(std::move(Message));
     if (m_ConsoleLog.size() > 200)
         m_ConsoleLog.erase(m_ConsoleLog.begin());
+}
+
+void EditorLayer::SetActiveScene(Scene& SceneRef)
+{
+    if (m_SceneRenderer)
+        m_SceneRenderer->Clear();
+
+    m_SceneRenderer.reset();
+
+    m_ActiveScene = &SceneRef;
+    m_SelectedEntity = entt::null;
+
+    m_SceneRenderer =
+        std::make_unique<SceneRenderer>(SceneRef, m_MeshLibrary);
+
+    m_SceneRenderer->Sync();
+}
+
+void EditorLayer::StartRuntime()
+{
+    if (m_SceneState == SceneState::Play)
+        return;
+
+    m_RuntimeScene = m_EditorScene->Clone();
+    m_RuntimeScene->OnRuntimeStart();
+
+    SetActiveScene(*m_RuntimeScene);
+    m_SceneState = SceneState::Play;
+}
+
+void EditorLayer::StopRuntime()
+{
+    if (m_SceneState == SceneState::Edit)
+        return;
+
+    m_RuntimeScene->OnRuntimeStop();
+
+    SetActiveScene(*m_EditorScene);
+    m_RuntimeScene.reset();
+
+    m_SceneState = SceneState::Edit;
 }
 }

@@ -11,12 +11,19 @@
 #include <utility>
 #include <vector>
 #include <unordered_map>
+#include <memory>
 
 namespace JuicyEngine
 {
 
 class Scene
 {
+    
+using CopyPolicy = std::function<void(
+    const Scene& SourceScene,
+    entt::entity SourceEntity,
+    Scene& DestinationScene,
+    entt::entity DestinationEntity)>;
 public:
     entt::entity CreateEntity(std::string Name = "Empty Entity");
     entt::entity CreateEntityWithID(std::uint64_t ID, std::string Name = "Empty Entity");
@@ -30,6 +37,14 @@ public:
     void Clear();
 
     bool IsValid(entt::entity Entity) const;
+
+    std::unique_ptr<Scene> Clone() const;
+
+    void OnRuntimeStart();
+    void OnRuntimeUpdate(float DeltaTime);
+    void OnRuntimeStop();
+
+    bool IsRunning() const { return m_IsRunning; }
 
     template<typename T, typename... Args>
     T& AddComponent(entt::entity Entity, Args&&... args)
@@ -131,24 +146,35 @@ private:
     template<typename T>
     void RegisterCopy()
     {
-        static_assert(std::is_copy_constructible_v<T>, "Scene components must support value copying");
-        m_CopyPolicies.try_emplace(entt::type_hash<T>::value(),
-            [](Scene& Target, entt::entity Source, entt::entity Destination)
+        static_assert(
+        std::is_copy_constructible_v<T>,
+        "Scene components must support value copying");
+
+    m_CopyPolicies.try_emplace(
+        entt::type_hash<T>::value(),
+        [](const Scene& SourceScene,
+           entt::entity SourceEntity,
+           Scene& DestinationScene,
+           entt::entity DestinationEntity)
+        {
+            if (const auto* Value =
+                    SourceScene.TryGetComponent<T>(SourceEntity))
             {
-                if (const auto* Value = Target.TryGetComponent<T>(Source))
-                {
-                    const T Copy = *Value;
-                    Target.m_Registry.emplace<T>(Destination, Copy);
-                }
-            });
+                const T Copy = *Value;
+                DestinationScene.m_Registry.emplace<T>(
+                    DestinationEntity, Copy);
+            }
+        });
     }
-    std::unordered_map<entt::id_type, std::function<void(Scene&, entt::entity, entt::entity)>> m_CopyPolicies;
+    std::unordered_map<entt::id_type, CopyPolicy> m_CopyPolicies;
     std::uint64_t NewID();
 
 private:
     entt::registry m_Registry;
     std::vector<entt::entity> m_Entities;
     std::uint64_t m_NextID = 1;
+
+    bool m_IsRunning = false;
 };
 
 } // namespace JuicyEngine

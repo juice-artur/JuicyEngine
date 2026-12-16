@@ -74,7 +74,7 @@ entt::entity Scene::DuplicateEntity(entt::entity Source)
         for (const auto& [Type, Policy] : m_CopyPolicies)
         {
             (void)Type;
-            Policy(*this, Source, Copy);
+            Policy(*this, Source, *this, Copy);
         }
     }
     catch (...)
@@ -143,4 +143,53 @@ const MeshRendererComponent* Scene::TryGetMeshRenderer(entt::entity Entity) cons
     return TryGetComponent<MeshRendererComponent>(Entity);
 }
 
+void Scene::OnRuntimeStart()
+{
+    if (m_IsRunning)
+        return;
+    m_IsRunning = true;
+}
+
+void Scene::OnRuntimeUpdate(float DeltaTime)
+{
+    if (!m_IsRunning)
+        return;
+    (void)DeltaTime;
+}
+
+void Scene::OnRuntimeStop()
+{
+    if (!m_IsRunning)
+        return;
+
+    m_IsRunning = false;
+}
+
+
+std::unique_ptr<Scene> Scene::Clone() const
+{
+    auto Result = std::make_unique<Scene>();
+
+    Result->m_CopyPolicies = m_CopyPolicies;
+
+    for (const auto Source : m_Entities)
+    {
+        const auto& ID = GetID(Source);
+
+        const auto Destination = Result->CreateEntityWithID(
+            ID.Value, GetTag(Source).Name);
+
+        Result->GetID(Destination) = ID;
+        Result->GetTransform(Destination) = GetTransform(Source);
+
+        for (const auto& [Type, Policy] : m_CopyPolicies)
+        {
+            (void)Type;
+            Policy(*this, Source, *Result, Destination);
+        }
+    }
+
+    Result->m_NextID = m_NextID;
+    return Result;
+}
 } // namespace JuicyEngine

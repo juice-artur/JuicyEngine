@@ -11,7 +11,7 @@ class LinuxWindow : public Window
 public:
     LinuxWindow(const WindowProps& props);
     ~LinuxWindow() override;
-    void OnUpdate() override;
+    void OnUpdate(float DeltaTime) override;
     inline unsigned int GetWidth() const override
     {
         return m_Data.Width;

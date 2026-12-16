@@ -15,7 +15,7 @@ public:
 
     virtual void OnDetach() {}
 
-    virtual void OnUpdate() {}
+    virtual void OnUpdate(float DeltaTime) {(void)DeltaTime;}
 
     virtual void OnEvent(Event&) {}
 

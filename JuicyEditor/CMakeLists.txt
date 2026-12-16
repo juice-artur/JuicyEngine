@@ -1,21 +1,29 @@
-cmake_minimum_required(VERSION 3.20)
+include(Utilities)
 
-set(SOURCES
+add_executable(JuicyEditor
+    Source/main.cpp
     Source/Editor/EditorLayer.cpp
     Source/Editor/EditorLayer.h
 )
 
-add_library(JuicyEditor STATIC)
-
-target_precompile_headers(JuicyEditor PRIVATE "${CMAKE_SOURCE_DIR}/JuicyEngine/Source/jepch.h")
-
-target_sources(JuicyEditor PRIVATE ${SOURCES})
-
-source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES ${SOURCES})
-
-target_link_libraries(JuicyEditor
-        PUBLIC  JuicyEngine
-        PRIVATE project_warnings
+target_precompile_headers(JuicyEditor PRIVATE
+    "${CMAKE_SOURCE_DIR}/JuicyEngine/Source/jepch.h"
 )
 
-target_include_directories(JuicyEditor PUBLIC "Source")
+target_include_directories(JuicyEditor PRIVATE Source)
+
+target_link_libraries(JuicyEditor PRIVATE
+    JuicyEngine
+    project_warnings
+)
+
+set_target_properties(JuicyEditor PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/Bin"
+    VS_DEBUGGER_WORKING_DIRECTORY "$<TARGET_FILE_DIR:JuicyEditor>"
+)
+
+juicy_copy_engine_assets(JuicyEditor)
+
+if(WIN32 AND TARGET SDL3::SDL3)
+    copy_runtime_dll(JuicyEditor SDL3::SDL3)
+endif()

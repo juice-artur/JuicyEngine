@@ -35,7 +35,7 @@ void ImGuiLayer::OnDetach()
     ImGui::DestroyContext();
 }
 
-void ImGuiLayer::OnUpdate() {}
+void ImGuiLayer::OnUpdate(float DeltaTime) {(void)(DeltaTime);}
 
 void ImGuiLayer::OnEvent(Event&) {}
 

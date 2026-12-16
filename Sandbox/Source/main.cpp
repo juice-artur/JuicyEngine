@@ -1,48 +1,76 @@
 #include "JuicyEngine.h"
-#include "Core/Input.h"
-#include "Editor/EditorLayer.h"
-#include "ImGui/ImGuiLayer.h"
 #include "Platform/Vulkan/VulkanContext.h"
-#include "Platform/Vulkan/VulkanImGuiBackend.h"
 #include "Scene/Camera.h"
+#include "Scene/Scene.h"
+#include "Scene/SceneRenderer.h"
+#include "Scene/SceneSerializer.h"
 
 #include <memory>
+#include <stdexcept>
 
-class ExampleLayer : public JuicyEngine::Layer
+class RuntimeLayer : public JuicyEngine::Layer
 {
 public:
-    ExampleLayer() : Layer("Example") {}
-
-    void OnUpdate() override
+    explicit RuntimeLayer(JuicyEngine::MeshLibrary& Meshes)
+        : Layer("Runtime"),
+          m_Meshes(Meshes)
     {
-        if (JuicyEngine::Input::IsKeyPressed(43))
+    }
+
+    void OnAttach() override
+    {
+        std::string Error;
+        auto Loaded = JuicyEngine::SceneSerializer::Load(
+            "Assets/Scenes/Main.json", Error);
+
+        if (!Loaded)
+            throw std::runtime_error(Error);
+
+        m_Scene = std::move(*Loaded);
+
+        m_Renderer =
+            std::make_unique<JuicyEngine::SceneRenderer>(
+                m_Scene, m_Meshes);
+
+        m_Scene.OnRuntimeStart();
+        m_Renderer->Sync();
+    }
+
+    void OnUpdate(float DeltaTime) override
+    {
+        m_Scene.OnRuntimeUpdate(DeltaTime);
+        m_Renderer->Sync();
+    }
+
+    void OnDetach() override
+    {
+        m_Scene.OnRuntimeStop();
+
+        if (m_Renderer)
         {
-            JE_TRACE("Tab key is pressed (poll)!");
+            m_Renderer->Clear();
+            m_Renderer.reset();
         }
+
+        m_Scene.Clear();
     }
 
-    void OnEvent(JuicyEngine::Event& event) override
-    {
-        //   JE_TRACE("{0}", event.Handled);
-    }
+private:
+    JuicyEngine::MeshLibrary& m_Meshes;
+    JuicyEngine::Scene m_Scene;
+    std::unique_ptr<JuicyEngine::SceneRenderer> m_Renderer;
 };
 
-class Sandbox : public JuicyEngine::Application
+class SandboxApplication : public JuicyEngine::Application
 {
 public:
-    Sandbox()
+    SandboxApplication()
     {
         auto& Vulkan = GetVulkanContext();
         Vulkan.SetCamera(m_Camera);
 
-        PushOverlay(std::make_unique<JuicyEngine::ImGuiLayer>(
-            std::make_unique<JuicyEngine::VulkanImGuiBackend>(GetWindow(), Vulkan)));
-        PushLayer(std::make_unique<JuicyEngine::EditorLayer>(
-            GetWindow(), *this, Vulkan, Vulkan, m_Camera));
-        PushLayer(std::make_unique<ExampleLayer>());
+        PushLayer(std::make_unique<RuntimeLayer>(Vulkan));
     }
-
-    ~Sandbox() {}
 
 private:
     JuicyEngine::Camera m_Camera;
@@ -50,5 +78,5 @@ private:
 
 JuicyEngine::Application* JuicyEngine::CreateApplication()
 {
-    return new Sandbox();
+    return new SandboxApplication();
 }

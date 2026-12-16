@@ -16,7 +16,7 @@ public:
 
     void OnAttach() override;
     void OnDetach() override;
-    void OnUpdate() override;
+    void OnUpdate(float DeltaTime) override;
     void OnEvent(Event& event) override;
 
     void OnBeginFrame() override;

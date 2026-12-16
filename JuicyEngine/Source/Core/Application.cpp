@@ -75,10 +75,18 @@ void Application::OnEvent(Event& e)
 }
 
 void Application::Run()
-{
+{    
+    using Clock = std::chrono::steady_clock;
+    auto Previous = Clock::now();
+
     while (m_Running)
     {
-        m_Window->OnUpdate();
+        const auto Now = Clock::now();
+        const float DeltaTime =
+            std::chrono::duration<float>(Now - Previous).count();
+        Previous = Now;
+
+        m_Window->OnUpdate(DeltaTime);
 
         for (const auto& layer : m_LayerStack)
         {
@@ -87,7 +95,7 @@ void Application::Run()
 
         for (const auto& layer : m_LayerStack)
         {
-            layer->OnUpdate();
+            layer->OnUpdate(DeltaTime);
         }
 
         for (const auto& layer : m_LayerStack)
