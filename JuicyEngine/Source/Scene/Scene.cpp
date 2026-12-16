@@ -65,13 +65,23 @@ entt::entity Scene::DuplicateEntity(entt::entity Source)
 
     const std::string Name = GetTag(Source).Name + " Copy";
     const glm::mat4 Transform = GetTransform(Source).Matrix;
-    const MeshRendererComponent* MeshRenderer = TryGetComponent<MeshRendererComponent>(Source);
 
     const entt::entity Copy = CreateEntity(Name);
     GetTransform(Copy).Matrix = Transform;
 
-    if (MeshRenderer != nullptr)
-        AddComponent<MeshRendererComponent>(Copy, *MeshRenderer);
+    try
+    {
+        for (const auto& [Type, Policy] : m_CopyPolicies)
+        {
+            (void)Type;
+            Policy(*this, Source, Copy);
+        }
+    }
+    catch (...)
+    {
+        DestroyEntity(Copy);
+        throw;
+    }
 
     return Copy;
 }

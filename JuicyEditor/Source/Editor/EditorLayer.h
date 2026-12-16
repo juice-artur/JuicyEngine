@@ -35,7 +35,17 @@ private:
     void DeleteEntity(entt::entity Entity);
     void OpenMeshImportDialog(entt::entity TargetEntity = entt::null);
     void OpenSceneDialog(bool Save);
-    void SaveScene(const std::filesystem::path& Path);
+    bool SaveScene(const std::filesystem::path& Path);
+    enum class DocumentAction { None, New, Open, Clear, Exit };
+    void RequestAction(DocumentAction Action, std::filesystem::path Path = {});
+    void ExecuteAction();
+    void DrawUnsavedDialog();
+    std::string SceneSnapshot() const;
+    std::string m_SavedSnapshot;
+    bool m_Dirty = false;
+    bool m_WaitingForSave = false;
+    DocumentAction m_PendingAction = DocumentAction::None;
+    std::filesystem::path m_PendingPath;
 
 private:
     Window& m_Window;

@@ -59,9 +59,6 @@ void Application::PushOverlay(std::unique_ptr<Layer> layer)
 
 void Application::OnEvent(Event& e)
 {
-    EventDispatcher dispatcher(e);
-    dispatcher.Dispatch<WindowCloseEvent>(BIND_EVENT_FN(OnWindowClose));
-
     for (auto it = m_LayerStack.end(); it != m_LayerStack.begin();)
     {
         (*--it)->OnEvent(e);
@@ -69,6 +66,11 @@ void Application::OnEvent(Event& e)
         {
             break;
         }
+    }
+    if (!e.Handled)
+    {
+        EventDispatcher dispatcher(e);
+        dispatcher.Dispatch<WindowCloseEvent>(BIND_EVENT_FN(OnWindowClose));
     }
 }
 

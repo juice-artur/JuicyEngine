@@ -10,6 +10,7 @@
 #include <type_traits>
 #include <utility>
 #include <vector>
+#include <unordered_map>
 
 namespace JuicyEngine
 {
@@ -33,6 +34,7 @@ public:
     template<typename T, typename... Args>
     T& AddComponent(entt::entity Entity, Args&&... args)
     {
+        RegisterCopy<T>();
         static_assert(!std::is_same_v<T, IDComponent>, "IDComponent is managed by Scene");
         static_assert(!std::is_same_v<T, TagComponent>, "TagComponent is managed by Scene");
         static_assert(!std::is_same_v<T, TransformComponent>, "TransformComponent is managed by Scene");
@@ -42,6 +44,7 @@ public:
     template<typename T, typename... Args>
     T& AddOrReplaceComponent(entt::entity Entity, Args&&... args)
     {
+        RegisterCopy<T>();
         static_assert(!std::is_same_v<T, IDComponent>, "IDComponent is managed by Scene");
         static_assert(!std::is_same_v<T, TagComponent>, "TagComponent is managed by Scene");
         static_assert(!std::is_same_v<T, TransformComponent>, "TransformComponent is managed by Scene");
@@ -123,6 +126,23 @@ public:
     }
 
 private:
+    // Optional components have value-copy semantics. Owning/non-copyable runtime
+    // resources belong in systems, not in scene components.
+    template<typename T>
+    void RegisterCopy()
+    {
+        static_assert(std::is_copy_constructible_v<T>, "Scene components must support value copying");
+        m_CopyPolicies.try_emplace(entt::type_hash<T>::value(),
+            [](Scene& Target, entt::entity Source, entt::entity Destination)
+            {
+                if (const auto* Value = Target.TryGetComponent<T>(Source))
+                {
+                    const T Copy = *Value;
+                    Target.m_Registry.emplace<T>(Destination, Copy);
+                }
+            });
+    }
+    std::unordered_map<entt::id_type, std::function<void(Scene&, entt::entity, entt::entity)>> m_CopyPolicies;
     std::uint64_t NewID();
 
 private:

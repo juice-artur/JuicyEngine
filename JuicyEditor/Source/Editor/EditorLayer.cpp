@@ -10,6 +10,9 @@
 #include "SDL3/SDL_dialog.h"
 
 #include "Events/MouseEvent.h"
+#include "Events/ApplicationEvent.h"
+#include <sstream>
+#include <iomanip>
 
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -47,9 +50,8 @@ std::vector<SceneFileRequest> g_SceneFileRequests;
 void SDLCALL OnSceneFileSelected(void* UserData, const char* const* Files, int)
 {
     const std::unique_ptr<bool> Save(static_cast<bool*>(UserData));
-    if (!Files || !*Files) return;
     const std::lock_guard Lock(g_PendingMeshPathsMutex);
-    g_SceneFileRequests.push_back({*Files, *Save});
+    g_SceneFileRequests.push_back({Files && *Files ? *Files : "", *Save});
 }
 
 void SDLCALL OnMeshFilesSelected(void* UserData, const char* const* Files, int)
@@ -89,7 +91,7 @@ EditorLayer::EditorLayer(Window& Window,
 
 EditorLayer::~EditorLayer() {}
 
-void EditorLayer::OnAttach() {}
+void EditorLayer::OnAttach() { m_SavedSnapshot = SceneSnapshot(); }
 
 void EditorLayer::OnDetach()
 {
@@ -108,22 +110,18 @@ void EditorLayer::OnUpdate()
     for (const auto& Request : Requests)
     {
         if (Request.Save)
-            SaveScene(Request.Path);
+        {
+            const bool Continue = m_WaitingForSave;
+            m_WaitingForSave = false;
+            if (Request.Path.empty())
+                m_PendingAction = DocumentAction::None;
+            else if (SaveScene(Request.Path) && Continue)
+                ExecuteAction();
+        }
         else
         {
-            std::string Error;
-            auto Loaded = SceneSerializer::Load(Request.Path, Error);
-            if (!Loaded)
-            {
-                AddLog("Open failed: " + Error);
-                continue;
-            }
-            m_SceneRenderer.Clear();
-            m_Scene = std::move(*Loaded);
-            m_SelectedEntity = entt::null;
-            m_ScenePath = Request.Path;
-            m_SceneRenderer.Sync();
-            AddLog("Opened scene: " + m_ScenePath.string());
+            if (!Request.Path.empty())
+                RequestAction(DocumentAction::Open, Request.Path);
         }
     }
     if (!m_Scene.IsValid(m_SelectedEntity))
@@ -235,13 +233,7 @@ void EditorLayer::OnUpdate()
         if (ImGui::BeginMenu("File"))
         {
             if (ImGui::MenuItem("New"))
-            {
-                m_SceneRenderer.Clear();
-                m_Scene.Clear();
-                m_ScenePath.clear();
-                m_SelectedEntity = entt::null;
-                g_MeshStatus = "No meshes loaded";
-            }
+                RequestAction(DocumentAction::New);
             if (ImGui::MenuItem("Open..."))
                 OpenSceneDialog(false);
             if (ImGui::MenuItem("Save"))
@@ -258,16 +250,11 @@ void EditorLayer::OnUpdate()
             }
 
             if (ImGui::MenuItem("Clear Scene", nullptr, false, m_Scene.GetEntityCount() > 0))
-            {
-                m_SceneRenderer.Clear();
-                m_Scene.Clear();
-                m_SelectedEntity = entt::null;
-                g_MeshStatus = "No meshes loaded";
-            }
+                RequestAction(DocumentAction::Clear);
 
             if (ImGui::MenuItem("Exit"))
             {
-                m_Application.Close();
+                RequestAction(DocumentAction::Exit);
             }
             ImGui::EndMenu();
         }
@@ -423,6 +410,8 @@ void EditorLayer::OnUpdate()
     ImGui::End();
 
     m_SceneRenderer.Sync();
+    m_Dirty = SceneSnapshot() != m_SavedSnapshot;
+    DrawUnsavedDialog();
 }
 
 void EditorLayer::DrawSceneHierarchy()
@@ -597,6 +586,11 @@ void EditorLayer::DeleteEntity(entt::entity Entity)
 void EditorLayer::OnEvent(Event& event)
 {
     EventDispatcher Dispatcher(event);
+    Dispatcher.Dispatch<WindowCloseEvent>([this](WindowCloseEvent&)
+    {
+        RequestAction(DocumentAction::Exit);
+        return true;
+    });
     Dispatcher.Dispatch<MouseScrolledEvent>([this](MouseScrolledEvent& e)
     {
         if (!m_ViewportHovered)
@@ -628,7 +622,7 @@ void EditorLayer::OpenMeshImportDialog(entt::entity TargetEntity)
                            TargetEntity == entt::null);
 }
 
-void EditorLayer::SaveScene(const std::filesystem::path& Path)
+bool EditorLayer::SaveScene(const std::filesystem::path& Path)
 {
     std::string Error;
     auto Destination = Path;
@@ -636,10 +630,114 @@ void EditorLayer::SaveScene(const std::filesystem::path& Path)
     if (SceneSerializer::Save(m_Scene, Destination, Error))
     {
         m_ScenePath = Destination;
+        m_SavedSnapshot = SceneSnapshot();
+        m_Dirty = false;
         AddLog("Saved scene: " + Destination.string());
+        return true;
     }
     else
         AddLog("Save failed: " + Error);
+    return false;
+}
+
+std::string EditorLayer::SceneSnapshot() const
+{
+    std::ostringstream Out;
+    Out << std::hexfloat;
+    for (auto Entity : m_Scene.GetEntities())
+    {
+        Out << std::quoted(m_Scene.GetID(Entity).UUID)
+            << std::quoted(m_Scene.GetTag(Entity).Name);
+        const auto& Matrix = m_Scene.GetTransform(Entity).Matrix;
+        for (int C = 0; C < 4; ++C)
+            for (int R = 0; R < 4; ++R) Out << ' ' << Matrix[C][R];
+        const auto* Mesh = m_Scene.TryGetMeshRenderer(Entity);
+        Out << ' ' << (Mesh != nullptr);
+        if (Mesh) Out << std::quoted(Mesh->MeshAssetPath.generic_string());
+        Out << '\n';
+    }
+    return Out.str();
+}
+
+void EditorLayer::RequestAction(DocumentAction Action, std::filesystem::path Path)
+{
+    if (m_PendingAction != DocumentAction::None) return;
+    m_PendingAction = Action;
+    m_PendingPath = std::move(Path);
+    m_Dirty = SceneSnapshot() != m_SavedSnapshot;
+    if (!m_Dirty) ExecuteAction();
+}
+
+void EditorLayer::ExecuteAction()
+{
+    const auto Action = m_PendingAction;
+    m_PendingAction = DocumentAction::None;
+    if (Action == DocumentAction::None) return;
+    if (Action == DocumentAction::Exit)
+    {
+        m_Application.Close();
+        return;
+    }
+    if (Action == DocumentAction::Open)
+    {
+        std::string Error;
+        auto Loaded = SceneSerializer::Load(m_PendingPath, Error);
+        if (!Loaded)
+        {
+            AddLog("Open failed: " + Error);
+            return;
+        }
+        m_SceneRenderer.Clear();
+        m_Scene = std::move(*Loaded);
+        m_ScenePath = m_PendingPath;
+    }
+    else
+    {
+        m_SceneRenderer.Clear();
+        m_Scene.Clear();
+        if (Action == DocumentAction::New) m_ScenePath.clear();
+    }
+    m_SelectedEntity = entt::null;
+    if (Action != DocumentAction::Clear) m_SavedSnapshot = SceneSnapshot();
+    m_Dirty = SceneSnapshot() != m_SavedSnapshot;
+    m_SceneRenderer.Sync();
+}
+
+void EditorLayer::DrawUnsavedDialog()
+{
+    if (m_PendingAction != DocumentAction::None && !m_WaitingForSave)
+        ImGui::OpenPopup("Unsaved changes");
+    if (ImGui::BeginPopupModal("Unsaved changes", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    {
+        ImGui::TextUnformatted("Save changes to the current scene?");
+        if (ImGui::Button("Save"))
+        {
+            if (m_ScenePath.empty())
+            {
+                m_WaitingForSave = true;
+                OpenSceneDialog(true);
+                ImGui::CloseCurrentPopup();
+            }
+            else if (SaveScene(m_ScenePath))
+            {
+                ExecuteAction();
+                ImGui::CloseCurrentPopup();
+            }
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Discard"))
+        {
+            ExecuteAction();
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel"))
+        {
+            m_PendingAction = DocumentAction::None;
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
 }
 
 void EditorLayer::OpenSceneDialog(bool Save)

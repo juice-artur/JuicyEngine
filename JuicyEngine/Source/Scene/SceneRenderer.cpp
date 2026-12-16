@@ -35,27 +35,33 @@ std::filesystem::path SceneRenderer::NormalizeAssetPath(const std::filesystem::p
     return Normalized;
 }
 
-void SceneRenderer::ReleaseByEntityID(std::uint64_t EntityID)
+bool SceneRenderer::ReleaseHandle(std::size_t Handle)
+{
+    return Handle == MeshLibrary::InvalidMesh || !m_Meshes.IsMeshValid(Handle) ||
+           m_Meshes.RemoveMesh(Handle);
+}
+
+bool SceneRenderer::ReleaseByEntityID(std::uint64_t EntityID)
 {
     const auto It = m_Instances.find(EntityID);
     if (It == m_Instances.end())
-        return;
+        return true;
 
-    if (It->second.MeshHandle != MeshLibrary::InvalidMesh)
-        m_Meshes.RemoveMesh(It->second.MeshHandle);
+    if (!ReleaseHandle(It->second.MeshHandle))
+        return false;
 
     m_Instances.erase(It);
+    return true;
 }
 
 void SceneRenderer::Clear()
 {
-    for (auto& [EntityID, Instance] : m_Instances)
+    for (auto It = m_Instances.begin(); It != m_Instances.end();)
     {
-        (void)EntityID;
-        if (Instance.MeshHandle != MeshLibrary::InvalidMesh)
-            m_Meshes.RemoveMesh(Instance.MeshHandle);
+        if (ReleaseHandle(It->second.MeshHandle)) It = m_Instances.erase(It);
+        else ++It;
     }
-    m_Instances.clear();
+    std::erase_if(m_PendingRelease, [this](auto Handle) { return ReleaseHandle(Handle); });
 }
 
 void SceneRenderer::Prune()
@@ -102,10 +108,11 @@ bool SceneRenderer::SetMeshAsset(entt::entity Entity, const std::filesystem::pat
 
     if (Instance.MeshHandle != MeshLibrary::InvalidMesh && Instance.MeshHandle != NewHandle)
     {
-        if (!m_Meshes.RemoveMesh(Instance.MeshHandle))
+        if (!ReleaseHandle(Instance.MeshHandle))
         {
             JE_CORE_WARN("SceneRenderer: failed to remove old mesh instance for entity {}", EntityID);
-            m_Meshes.RemoveMesh(NewHandle);
+            if (!ReleaseHandle(NewHandle))
+                m_PendingRelease.push_back(NewHandle);
             return false;
         }
     }
@@ -132,7 +139,7 @@ bool SceneRenderer::RemoveMesh(entt::entity Entity)
     const auto It = m_Instances.find(EntityID);
     if (It != m_Instances.end())
     {
-        if (It->second.MeshHandle != MeshLibrary::InvalidMesh && !m_Meshes.RemoveMesh(It->second.MeshHandle))
+        if (!ReleaseHandle(It->second.MeshHandle))
         {
             JE_CORE_WARN("SceneRenderer: failed to remove mesh instance for entity {}", EntityID);
             return false;
@@ -150,16 +157,18 @@ bool SceneRenderer::DestroyEntity(entt::entity Entity)
         return false;
 
     const std::uint64_t EntityID = m_Scene.GetID(Entity).Value;
-    ReleaseByEntityID(EntityID);
+    if (!ReleaseByEntityID(EntityID))
+        return false;
     return m_Scene.DestroyEntity(Entity);
 }
 
 void SceneRenderer::Sync()
 {
+    std::erase_if(m_PendingRelease, [this](auto Handle) { return ReleaseHandle(Handle); });
     Prune();
 
     m_Scene.ForEach<IDComponent, TransformComponent, MeshRendererComponent>(
-        [this](entt::entity, IDComponent& ID, TransformComponent& Transform, MeshRendererComponent& Renderer)
+        [this](entt::entity Entity, IDComponent& ID, TransformComponent& Transform, MeshRendererComponent& Renderer)
         {
             auto& Instance = m_Instances[ID.Value];
             const std::filesystem::path DesiredPath = Renderer.MeshAssetPath.lexically_normal();
@@ -169,23 +178,20 @@ void SceneRenderer::Sync()
 
             if (NeedsReload)
             {
-                if (Instance.MeshHandle != MeshLibrary::InvalidMesh)
+                if (DesiredPath.empty())
                 {
-                    m_Meshes.RemoveMesh(Instance.MeshHandle);
+                    if (!ReleaseHandle(Instance.MeshHandle)) return;
                     Instance.MeshHandle = MeshLibrary::InvalidMesh;
+                    Instance.AssetPath.clear();
+                    return;
                 }
-
-                Instance.AssetPath = DesiredPath;
-                Instance.LoadFailed = false;
-
-                if (!DesiredPath.empty())
+                if (!SetMeshAsset(Entity, DesiredPath))
                 {
-                    Instance.MeshHandle = m_Meshes.ImportMesh(DesiredPath);
                     if (Instance.MeshHandle == MeshLibrary::InvalidMesh)
-                    {
-                        JE_CORE_WARN("SceneRenderer: failed to load mesh asset '{0}'", DesiredPath.string());
-                        Instance.LoadFailed = true;
-                    }
+                        Instance.AssetPath = DesiredPath;
+                    else
+                        Renderer.MeshAssetPath = Instance.AssetPath;
+                    Instance.LoadFailed = true;
                 }
             }
 

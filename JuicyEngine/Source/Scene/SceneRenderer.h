@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <unordered_map>
+#include <vector>
 
 #include <entt/entt.hpp>
 
@@ -34,7 +35,9 @@ public:
     static std::filesystem::path NormalizeAssetPath(const std::filesystem::path& Path);
 
 private:
-    void ReleaseByEntityID(std::uint64_t EntityID);
+    bool ReleaseByEntityID(std::uint64_t EntityID);
+    bool ReleaseHandle(std::size_t Handle);
+    std::vector<std::size_t> m_PendingRelease;
 
 private:
     struct Instance

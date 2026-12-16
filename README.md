@@ -9,8 +9,9 @@
 
 ## Scene files
 
-Use **File → New / Open / Save / Save As** for JSON scenes. New/Open replace
-the current scene; save your edits first.
+Use **File → New / Open / Save / Save As** for JSON scenes. New/Open/Clear/Exit
+and window close offer **Save / Discard / Cancel** when there are unsaved edits.
+Canceling Save As or failing to save does not proceed with the pending action.
 
 Format version 1 stores an `entities` array with `uuid` (UUID v4), `name`,
 `transform` (16 column-major numbers), and optional `mesh.asset`. Asset paths
@@ -18,6 +19,26 @@ are relative to the scene file where possible and are resolved against its
 directory when loading. Runtime entity IDs and renderer handles are never
 written to disk. Missing assets retain their references; renderer loading
 errors are logged. Invalid scene files leave the current scene intact.
+
+### Scene lifetime and duplication
+
+- Call `SceneRenderer::Sync()` after scene updates, before drawing. Direct entity
+  destruction, component removal and scene clearing release instances on this sync.
+  Failed releases remain owned and are retried on subsequent syncs.
+- Mesh replacement loads the new instance before releasing the old one. A failed
+  import/release preserves the old component and instance; failed rollback releases
+  are retained for retry. Replacement needs room for one additional instance.
+- Duplication generates a new runtime ID and UUID, appends ` Copy` to the name,
+  and copies the transform. Optional components added through the Scene API
+  automatically register a value-copy policy (their C++ copy constructor).
+  Non-copyable components are rejected; owning runtime resources belong in systems.
+  Pointer/reference members retain their normal C++ copy semantics.
+- Dirty detection compares persisted scene values, including edits through mutable
+  component references. Extend the snapshot and serializer together when adding
+  new persisted component types.
+
+Lifecycle tests: configure with `-DJE_BUILD_TESTS=ON`, build, then run
+`ctest --test-dir build -R SceneLifecycle --output-on-failure`.
 
 ---
 # Project setup
@@ -62,4 +83,3 @@ Shaders can be recompiled with:
 ```bash
 ./Scripts/CompileShaders.sh
 ```
-
