@@ -51,6 +51,7 @@ void WindowsWindow::Shutdown()
 
 void WindowsWindow::OnUpdate(float DeltaTime)
 {
+    UNUSED(DeltaTime);
     SDL_Event event;
     while (SDL_PollEvent(&event))
     {
