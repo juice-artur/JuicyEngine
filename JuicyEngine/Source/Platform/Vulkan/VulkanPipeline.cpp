@@ -10,6 +10,54 @@
 namespace JuicyEngine
 {
 
+static VkFormat ToVkFormat(VertexFormat Format)
+{
+    switch (Format)
+    {
+        case VertexFormat::Float:  return VK_FORMAT_R32_SFLOAT;
+        case VertexFormat::Float2: return VK_FORMAT_R32G32_SFLOAT;
+        case VertexFormat::Float3: return VK_FORMAT_R32G32B32_SFLOAT;
+        case VertexFormat::Float4: return VK_FORMAT_R32G32B32A32_SFLOAT;
+        case VertexFormat::Int:    return VK_FORMAT_R32_SINT;
+        case VertexFormat::Int2:   return VK_FORMAT_R32G32_SINT;
+        case VertexFormat::Int3:   return VK_FORMAT_R32G32B32_SINT;
+        case VertexFormat::Int4:   return VK_FORMAT_R32G32B32A32_SINT;
+        case VertexFormat::UInt:   return VK_FORMAT_R32_UINT;
+        case VertexFormat::UInt2:  return VK_FORMAT_R32G32_UINT;
+        case VertexFormat::UInt3:  return VK_FORMAT_R32G32B32_UINT;
+        case VertexFormat::UInt4:  return VK_FORMAT_R32G32B32A32_UINT;
+    }
+
+    JE_CORE_ASSERT(false, "Unknown vertex format!");
+    return VK_FORMAT_R32G32B32_SFLOAT;
+}
+
+static VkVertexInputRate ToVkInputRate(VertexInputRate Rate)
+{
+    switch (Rate)
+    {
+        case VertexInputRate::Vertex:   return VK_VERTEX_INPUT_RATE_VERTEX;
+        case VertexInputRate::Instance: return VK_VERTEX_INPUT_RATE_INSTANCE;
+    }
+
+    JE_CORE_ASSERT(false, "Unknown input rate!");
+    return VK_VERTEX_INPUT_RATE_VERTEX;
+}
+
+static VkCullModeFlags ToVkCullMode(CullMode Mode)
+{
+    switch (Mode)
+    {
+        case CullMode::None:         return VK_CULL_MODE_NONE;
+        case CullMode::Front:        return VK_CULL_MODE_FRONT_BIT;
+        case CullMode::Back:         return VK_CULL_MODE_BACK_BIT;
+        case CullMode::FrontAndBack: return VK_CULL_MODE_FRONT_AND_BACK;
+    }
+
+    JE_CORE_ASSERT(false, "Unknown cull mode!");
+    return VK_CULL_MODE_NONE;
+}
+
 VkShaderStageFlagBits VulkanPipeline::ToVkStage(ShaderStage Stage)
 {
     switch (Stage)
@@ -47,38 +95,36 @@ void VulkanPipeline::Create(const GraphicsPipelineDesc& Desc, VkRenderPass Rende
         Stages.push_back(StageInfo);
     }
 
-    VkVertexInputBindingDescription BindingDescriptions = {
-        .binding = 0,
-        .stride = sizeof(Vertex),
-        .inputRate = VK_VERTEX_INPUT_RATE_VERTEX,
-    };
+    std::vector<VkVertexInputBindingDescription> Bindings;
+    Bindings.reserve(Desc.VertexBindings.size());
+    for (const auto& Binding : Desc.VertexBindings)
+    {
+        Bindings.push_back({
+            .binding = Binding.Binding,
+            .stride = Binding.Stride,
+            .inputRate = ToVkInputRate(Binding.InputRate),
+        });
+    }
 
-    std::array<VkVertexInputAttributeDescription, 3> AttributeDescriptions {};
+    std::vector<VkVertexInputAttributeDescription> Attributes;
+    Attributes.reserve(Desc.VertexAttributes.size());
+    for (const auto& Attribute : Desc.VertexAttributes)
+    {
+        VkVertexInputAttributeDescription VkAttribute {};
+        VkAttribute.location = Attribute.Location;
+        VkAttribute.binding = Attribute.Binding;
+        VkAttribute.format = ToVkFormat(Attribute.Format);
+        VkAttribute.offset = Attribute.Offset;
+        Attributes.push_back(VkAttribute);
+    }
 
-    AttributeDescriptions[0].binding = 0;
-    AttributeDescriptions[0].location = 0;
-    AttributeDescriptions[0].format = VK_FORMAT_R32G32B32_SFLOAT;
-    AttributeDescriptions[0].offset = offsetof(Vertex, Position);
 
-    AttributeDescriptions[1].binding = 0;
-    AttributeDescriptions[1].location = 1;
-    AttributeDescriptions[1].format = VK_FORMAT_R32G32B32_SFLOAT;
-    AttributeDescriptions[1].offset = offsetof(Vertex, Color);
-
-    AttributeDescriptions[2].binding = 0;
-    AttributeDescriptions[2].location = 2;
-    AttributeDescriptions[2].format = VK_FORMAT_R32G32_SFLOAT;
-    AttributeDescriptions[2].offset = offsetof(Vertex, TexCoord);
-
-    VkPipelineVertexInputStateCreateInfo VertexInputInfo {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO,
-        .pNext = nullptr,
-        .flags = 0,
-        .vertexBindingDescriptionCount = 1,
-        .pVertexBindingDescriptions = &BindingDescriptions,
-        .vertexAttributeDescriptionCount = static_cast<uint32_t>(AttributeDescriptions.size()),
-        .pVertexAttributeDescriptions = AttributeDescriptions.data(),
-    };
+    VkPipelineVertexInputStateCreateInfo VertexInputInfo {};
+    VertexInputInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
+    VertexInputInfo.vertexBindingDescriptionCount = static_cast<uint32_t>(Bindings.size());
+    VertexInputInfo.pVertexBindingDescriptions = Bindings.empty() ? nullptr : Bindings.data();
+    VertexInputInfo.vertexAttributeDescriptionCount = static_cast<uint32_t>(Attributes.size());
+    VertexInputInfo.pVertexAttributeDescriptions = Attributes.empty() ? nullptr : Attributes.data();
 
     VkPipelineInputAssemblyStateCreateInfo InputAssembly {};
     InputAssembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
@@ -95,7 +141,7 @@ void VulkanPipeline::Create(const GraphicsPipelineDesc& Desc, VkRenderPass Rende
     Rasterizer.rasterizerDiscardEnable = VK_FALSE;
     Rasterizer.polygonMode = VK_POLYGON_MODE_FILL;
     Rasterizer.lineWidth = 1.0f;
-    Rasterizer.cullMode = VK_CULL_MODE_NONE;
+    Rasterizer.cullMode = ToVkCullMode(Desc.Cull);
     Rasterizer.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
     Rasterizer.depthBiasEnable = VK_FALSE;
 
@@ -106,8 +152,8 @@ void VulkanPipeline::Create(const GraphicsPipelineDesc& Desc, VkRenderPass Rende
 
     VkPipelineDepthStencilStateCreateInfo DepthStencil {};
     DepthStencil.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
-    DepthStencil.depthTestEnable = VK_TRUE;
-    DepthStencil.depthWriteEnable = VK_TRUE;
+    DepthStencil.depthTestEnable =  Desc.DepthTest ? VK_TRUE : VK_FALSE;
+    DepthStencil.depthWriteEnable = Desc.DepthWrite ? VK_TRUE : VK_FALSE;
     DepthStencil.depthCompareOp = VK_COMPARE_OP_LESS;
     DepthStencil.depthBoundsTestEnable = VK_FALSE;
     DepthStencil.stencilTestEnable = VK_FALSE;

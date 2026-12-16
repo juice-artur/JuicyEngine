@@ -9,6 +9,12 @@ enum class RendererAPI { Vulkan };
 class GraphicsContext
 {
 public:
+    enum class PresentationMode
+    {
+        EditorViewport,
+        GameWindow
+    };
+
     virtual ~GraphicsContext() = default;
 
     static std::unique_ptr<GraphicsContext> Create(RendererAPI API = RendererAPI::Vulkan);
@@ -22,5 +28,11 @@ public:
     // reference. Called after all layers have finished, before Shutdown().
     virtual void WaitIdle() = 0;
     virtual void PrepareShutdown() = 0;
+
+    virtual void SetPresentationMode(PresentationMode Mode) { m_PresentationMode = Mode; }
+    PresentationMode GetPresentationMode() const { return m_PresentationMode; }
+
+protected:
+    PresentationMode m_PresentationMode = PresentationMode::EditorViewport;
 };
 } // namespace JuicyEngine

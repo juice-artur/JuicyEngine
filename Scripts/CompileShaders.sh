@@ -16,5 +16,7 @@ glslc "${SHADER_DIR}/shader_viewport.frag" -o "${SHADER_DIR}/frag_viewport.spv"
 
 glslc "${ENGINE_SHADER_DIR}/Picking/picking.vert" -o "${ENGINE_SHADER_DIR}/Picking/picking.vert.spv"
 glslc "${ENGINE_SHADER_DIR}/Picking/picking.frag" -o "${ENGINE_SHADER_DIR}/Picking/picking.frag.spv"
+glslc "${ENGINE_SHADER_DIR}/present.vert" -o "${ENGINE_SHADER_DIR}/present.vert.spv"
+glslc "${ENGINE_SHADER_DIR}/present.frag" -o "${ENGINE_SHADER_DIR}/present.frag.spv"
 
 echo "Shaders compiled to ${SHADER_DIR}"

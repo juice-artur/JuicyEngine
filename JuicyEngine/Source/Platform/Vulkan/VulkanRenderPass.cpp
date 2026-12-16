@@ -43,14 +43,46 @@ void VulkanRenderPass::CreateRenderPass(VkFormat SwapChainImageFormat,
     Subpass.pColorAttachments = &ColorAttachmentRef;
     Subpass.pDepthStencilAttachment = &DepthAttachmentRef;
 
-    VkSubpassDependency Dependency {};
-    Dependency.srcSubpass = VK_SUBPASS_EXTERNAL;
-    Dependency.dstSubpass = 0;
-    Dependency.srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
-    Dependency.srcAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
-    Dependency.dstStageMask =
-        VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
-    Dependency.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+    VkSubpassDependency Dependencies[2] {};
+
+    Dependencies[0].srcSubpass = VK_SUBPASS_EXTERNAL;
+    Dependencies[0].dstSubpass = 0;
+
+    Dependencies[0].srcStageMask =
+    VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT |
+    VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
+    VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |
+    VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+
+    Dependencies[0].srcAccessMask =
+    VK_ACCESS_SHADER_READ_BIT |
+    VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
+    VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+
+    Dependencies[0].dstStageMask =
+    VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
+    VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |
+    VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+
+    Dependencies[0].dstAccessMask =
+    VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
+    VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT |
+    VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+
+    Dependencies[1].srcSubpass = 0;
+    Dependencies[1].dstSubpass = VK_SUBPASS_EXTERNAL;
+
+    Dependencies[1].srcStageMask =
+    VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+
+    Dependencies[1].srcAccessMask =
+    VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+
+    Dependencies[1].dstStageMask =
+    VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+
+    Dependencies[1].dstAccessMask =
+    VK_ACCESS_SHADER_READ_BIT;
 
     std::array<VkAttachmentDescription, 2> Attachments = {ColorAttachment, DepthAttachment};
 
@@ -60,8 +92,8 @@ void VulkanRenderPass::CreateRenderPass(VkFormat SwapChainImageFormat,
     RenderPassInfo.pAttachments = Attachments.data();
     RenderPassInfo.subpassCount = 1;
     RenderPassInfo.pSubpasses = &Subpass;
-    RenderPassInfo.pDependencies = &Dependency;
-    RenderPassInfo.dependencyCount = 1;
+    RenderPassInfo.dependencyCount = 2;
+    RenderPassInfo.pDependencies = Dependencies;
 
     auto Result = vkCreateRenderPass(m_Context.GetDevice()->GetLogicalDevice(), &RenderPassInfo, nullptr, &RenderPass);
     JE_CORE_ASSERT(Result == VK_SUCCESS, "Failed to create render pass!")

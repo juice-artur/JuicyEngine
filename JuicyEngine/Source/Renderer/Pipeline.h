@@ -14,6 +14,36 @@ enum class ShaderStage : uint8_t
     Compute
 };
 
+enum class VertexFormat : uint8_t
+{
+    Float,
+    Float2,
+    Float3,
+    Float4,
+    Int,
+    Int2,
+    Int3,
+    Int4,
+    UInt,
+    UInt2,
+    UInt3,
+    UInt4
+};
+
+enum class VertexInputRate : uint8_t
+{
+    Vertex = 0,
+    Instance
+};
+
+enum class CullMode : uint8_t
+{
+    None = 0,
+    Front,
+    Back,
+    FrontAndBack
+};
+
 struct ShaderStageDesc
 {
     ShaderStage Stage = ShaderStage::Vertex;
@@ -28,12 +58,34 @@ struct PushConstantRangeDesc
     uint32_t Size = 0;
 };
 
+struct VertexBindingDesc
+{
+    uint32_t Binding = 0;
+    uint32_t Stride = 0;
+    VertexInputRate InputRate = VertexInputRate::Vertex;
+};
+
+struct VertexAttributeDesc
+{
+    uint32_t Location = 0;
+    uint32_t Binding = 0;
+    VertexFormat Format = VertexFormat::Float3;
+    uint32_t Offset = 0;
+};
+
 struct GraphicsPipelineDesc
 {
     std::string DebugName;
     std::vector<ShaderStageDesc> ShaderStages;
     uint32_t ColorAttachmentCount = 1;
     std::vector<PushConstantRangeDesc> PushConstants;
+
+    std::vector<VertexBindingDesc> VertexBindings;
+    std::vector<VertexAttributeDesc> VertexAttributes;
+
+    bool DepthTest = true;
+    bool DepthWrite = true;
+    CullMode Cull = CullMode::None;
 };
 
 } // namespace JuicyEngine

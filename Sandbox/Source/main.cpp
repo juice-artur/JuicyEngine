@@ -4,7 +4,7 @@
 #include "Scene/Scene.h"
 #include "Scene/SceneRenderer.h"
 #include "Scene/SceneSerializer.h"
-
+#include "Renderer/GraphicsContext.h"
 #include <memory>
 #include <stdexcept>
 
@@ -68,10 +68,9 @@ public:
     {
         auto& Vulkan = GetVulkanContext();
         Vulkan.SetCamera(m_Camera);
-
+        GetContext().SetPresentationMode(JuicyEngine::GraphicsContext::PresentationMode::GameWindow);
         PushLayer(std::make_unique<RuntimeLayer>(Vulkan));
     }
-
 private:
     JuicyEngine::Camera m_Camera;
 };

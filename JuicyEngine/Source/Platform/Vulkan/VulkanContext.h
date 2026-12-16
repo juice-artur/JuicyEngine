@@ -45,6 +45,7 @@ public:
     virtual void Draw() override;
     virtual void WaitIdle() override;
     virtual void PrepareShutdown() override;
+    void SetPresentationMode(PresentationMode Mode) override;
 
     VkDescriptorSetLayout GetSceneDescriptorSetLayout() const { return m_SceneDescriptorSetLayout; }
 
@@ -92,8 +93,8 @@ public:
     VkExtent2D GetViewportSize() const;
 
 private:
-    void CreateGraphicsPipeline();
     void CreateViewportGraphicsPipeline();
+    void CreatePresentationPipeline();
 
     void CreateSceneDescriptorSetLayout();
     void DestroySceneDescriptorSetLayout();
@@ -113,12 +114,22 @@ private:
 
     void CreateDepthResources();
     VkFormat FindSupportedFormat(const std::vector<VkFormat>& Candidates, VkImageTiling Tiling, VkFormatFeatureFlags Features);
+    void CreatePresentationResources();
+    void UpdatePresentationDescriptor();
+    void DestroyPresentationResources();
 
 private:
     VulkanDeviceManager* m_DeviceManager = nullptr;
     VulkanSwapChain SwapChain;
-    VulkanPipeline GraphicsPipeline;
+
     VulkanPipeline ViewportGraphicsPipeline;
+
+    VulkanPipeline PresentationPipeline;
+    VkDescriptorSetLayout PresentationSetLayout = VK_NULL_HANDLE;
+    VkDescriptorPool PresentationDescriptorPool = VK_NULL_HANDLE;
+    VkDescriptorSet PresentationDescriptorSet = VK_NULL_HANDLE;
+    VkSampler PresentationSampler = VK_NULL_HANDLE;
+
     std::shared_ptr<VulkanRenderPass> RenderPass;
     VkCommandPool CommandPool = VK_NULL_HANDLE;
     std::vector<VulkanRenderCommandBuffer> CommandBuffers;
