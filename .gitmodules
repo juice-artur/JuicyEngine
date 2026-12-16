@@ -22,3 +22,6 @@
 [submodule "JuicyEngine/vendor/entt"]
 	path = JuicyEngine/vendor/entt
 	url = https://github.com/juice-artur/entt.git
+[submodule "JuicyEngine/vendor/json"]
+	path = JuicyEngine/vendor/json
+	url = https://github.com/juice-artur/json

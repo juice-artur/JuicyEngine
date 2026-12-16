@@ -44,6 +44,8 @@ set(SOURCES
     Source/Scene/Components.h
     Source/Scene/Scene.h
     Source/Scene/Scene.cpp
+    Source/Scene/SceneSerializer.cpp
+    Source/Scene/SceneSerializer.h
     Source/Scene/SceneRenderer.h
     Source/Scene/SceneRenderer.cpp
     Source/Platform/Vulkan/VulkanContext.h
@@ -111,6 +113,8 @@ list(APPEND SOURCES ${PLATFORM_SOURCES})
 add_subdirectory(vendor)
 
 add_library(JuicyEngine STATIC)
+
+target_compile_definitions(JuicyEngine PUBLIC JSON_NO_SIMD=1)
 
 target_precompile_headers(JuicyEngine PRIVATE Source/jepch.h)
 

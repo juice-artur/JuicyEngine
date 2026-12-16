@@ -1,0 +1,133 @@
+#include "Scene/SceneSerializer.h"
+#include <nlohmann/json.hpp>
+#include <fstream>
+#include <cmath>
+#include <regex>
+#include <unordered_set>
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
+namespace JuicyEngine
+{
+namespace
+{
+using Json = nlohmann::json;
+void Require(bool Condition, const char* Message)
+{
+    if (!Condition) throw std::runtime_error(Message);
+}
+bool ValidUUID(const std::string& Value)
+{
+    static const std::regex Pattern(
+        "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+    return std::regex_match(Value, Pattern);
+}
+}
+
+bool SceneSerializer::Save(const Scene& Source, const std::filesystem::path& Path, std::string& Error)
+{
+    Error.clear();
+    auto Temporary = Path;
+    Temporary += ".tmp";
+    try
+    {
+        Json Root = {{"version", 1}, {"entities", Json::array()}};
+        std::unordered_set<std::string> IDs;
+        const auto Base = std::filesystem::absolute(Path).parent_path();
+        for (auto Entity : Source.GetEntities())
+        {
+            const auto& UUID = Source.GetID(Entity).UUID;
+            Require(ValidUUID(UUID) && IDs.insert(UUID).second, "Invalid or duplicate UUID");
+            Json Matrix = Json::array();
+            const auto& Transform = Source.GetTransform(Entity).Matrix;
+            for (int Column = 0; Column < 4; ++Column)
+                for (int Row = 0; Row < 4; ++Row)
+                {
+                    Require(std::isfinite(Transform[Column][Row]), "Non-finite transform");
+                    Matrix.push_back(Transform[Column][Row]);
+                }
+            Json Item = {{"uuid", UUID}, {"name", Source.GetTag(Entity).Name}, {"transform", Matrix}};
+            if (auto* Mesh = Source.TryGetMeshRenderer(Entity))
+            {
+                auto Asset = std::filesystem::absolute(Mesh->MeshAssetPath).lexically_normal();
+                auto Relative = Asset.lexically_relative(Base);
+                Item["mesh"] = {{"asset", (Relative.empty() ? Asset : Relative).generic_string()}};
+            }
+            Root["entities"].push_back(std::move(Item));
+        }
+        {
+            std::ofstream Output(Temporary, std::ios::binary | std::ios::trunc);
+            Output.exceptions(std::ios::failbit | std::ios::badbit);
+            Output << Root.dump(2) << '\n';
+            Output.close();
+        }
+#ifdef _WIN32
+        if (!MoveFileExW(Temporary.c_str(), Path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+            throw std::system_error(static_cast<int>(GetLastError()), std::system_category(), "Cannot replace scene file");
+#else
+        std::filesystem::rename(Temporary, Path);
+#endif
+        return true;
+    }
+    catch (const std::exception& Exception)
+    {
+        Error = Exception.what();
+        std::error_code Ignored;
+        std::filesystem::remove(Temporary, Ignored);
+        return false;
+    }
+}
+
+std::unique_ptr<Scene> SceneSerializer::Load(const std::filesystem::path& Path, std::string& Error)
+{
+    Error.clear();
+    try
+    {
+        std::ifstream Input(Path, std::ios::binary);
+        Require(Input.is_open(), "Cannot open scene file");
+        const auto Root = Json::parse(Input);
+        Require(Root.is_object() && Root.at("version").is_number_integer() &&
+                Root.at("version") == 1, "Unsupported scene format version");
+        Require(Root.at("entities").is_array(), "entities must be an array");
+        auto Result = std::make_unique<Scene>();
+        std::unordered_set<std::string> IDs;
+        const auto Base = std::filesystem::absolute(Path).parent_path();
+        for (const auto& Item : Root.at("entities"))
+        {
+            const auto UUID = Item.at("uuid").get<std::string>();
+            Require(ValidUUID(UUID) && IDs.insert(UUID).second, "Invalid or duplicate UUID");
+            const auto Name = Item.at("name").get<std::string>();
+            const auto& Matrix = Item.at("transform");
+            Require(Matrix.is_array() && Matrix.size() == 16, "transform must contain 16 column-major numbers");
+            glm::mat4 Transform(1.0f);
+            for (int Index = 0; Index < 16; ++Index)
+            {
+                Require(Matrix[Index].is_number(), "Invalid transform element");
+                float Value = Matrix[Index].get<float>();
+                Require(std::isfinite(Value), "Non-finite transform");
+                Transform[Index / 4][Index % 4] = Value;
+            }
+            auto Entity = Result->CreateEntity(Name);
+            Result->GetID(Entity).UUID = UUID;
+            Result->GetTransform(Entity).Matrix = Transform;
+            if (Item.contains("mesh"))
+            {
+                auto Asset = std::filesystem::path(Item.at("mesh").at("asset").get<std::string>());
+                Require(!Asset.empty(), "Empty mesh asset path");
+                if (Asset.is_relative()) Asset = Base / Asset;
+                Result->AddComponent<MeshRendererComponent>(Entity, Asset.lexically_normal());
+            }
+        }
+        return Result;
+    }
+    catch (const std::exception& Exception)
+    {
+        Error = Exception.what();
+        return nullptr;
+    }
+}
+}

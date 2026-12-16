@@ -6,6 +6,19 @@
 # Goals
 - C++ is the main programming language
 - Vulkan as primary graphics API
+
+## Scene files
+
+Use **File → New / Open / Save / Save As** for JSON scenes. New/Open replace
+the current scene; save your edits first.
+
+Format version 1 stores an `entities` array with `uuid` (UUID v4), `name`,
+`transform` (16 column-major numbers), and optional `mesh.asset`. Asset paths
+are relative to the scene file where possible and are resolved against its
+directory when loading. Runtime entity IDs and renderer handles are never
+written to disk. Missing assets retain their references; renderer loading
+errors are logged. Invalid scene files leave the current scene intact.
+
 ---
 # Project setup
 
@@ -49,5 +62,4 @@ Shaders can be recompiled with:
 ```bash
 ./Scripts/CompileShaders.sh
 ```
-
 

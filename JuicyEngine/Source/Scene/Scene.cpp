@@ -3,13 +3,16 @@
 
 #include <algorithm>
 #include <utility>
+#include <atomic>
+#include <random>
 
 namespace JuicyEngine
 {
 
 std::uint64_t Scene::NewID()
 {
-    return m_NextID++;
+    static std::atomic<std::uint64_t> Next {1};
+    return Next++;
 }
 
 entt::entity Scene::CreateEntity(std::string Name)
@@ -20,7 +23,21 @@ entt::entity Scene::CreateEntity(std::string Name)
 entt::entity Scene::CreateEntityWithID(std::uint64_t ID, std::string Name)
 {
     const entt::entity Entity = m_Registry.create();
-    m_Registry.emplace<IDComponent>(Entity, ID);
+    m_Registry.emplace<IDComponent>(Entity, ID, std::string {});
+    static std::random_device Random;
+    constexpr char Hex[] = "0123456789abcdef";
+    std::string UUID;
+    for (int Index = 0; Index < 16; ++Index)
+    {
+        unsigned Byte = Random() & 255u;
+        if (Index == 6) Byte = (Byte & 15u) | 64u;
+        if (Index == 8) Byte = (Byte & 63u) | 128u;
+        if (Index == 4 || Index == 6 || Index == 8 || Index == 10)
+            UUID += '-';
+        UUID += Hex[Byte >> 4];
+        UUID += Hex[Byte & 15];
+    }
+    m_Registry.get<IDComponent>(Entity).UUID = std::move(UUID);
     m_Registry.emplace<TagComponent>(Entity, std::move(Name));
     m_Registry.emplace<TransformComponent>(Entity);
     m_Entities.push_back(Entity);

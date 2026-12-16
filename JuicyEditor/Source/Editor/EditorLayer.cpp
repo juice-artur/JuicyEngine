@@ -6,6 +6,7 @@
 #include "Renderer/MeshLibrary.h"
 #include "Renderer/Viewport.h"
 #include "Scene/Camera.h"
+#include "Scene/SceneSerializer.h"
 #include "SDL3/SDL_dialog.h"
 
 #include "Events/MouseEvent.h"
@@ -36,6 +37,20 @@ struct PendingMeshImport
 std::mutex g_PendingMeshPathsMutex;
 std::vector<PendingMeshImport> g_PendingMeshImports;
 std::string g_MeshStatus = "No meshes loaded";
+struct SceneFileRequest
+{
+    std::filesystem::path Path;
+    bool Save;
+};
+std::vector<SceneFileRequest> g_SceneFileRequests;
+
+void SDLCALL OnSceneFileSelected(void* UserData, const char* const* Files, int)
+{
+    const std::unique_ptr<bool> Save(static_cast<bool*>(UserData));
+    if (!Files || !*Files) return;
+    const std::lock_guard Lock(g_PendingMeshPathsMutex);
+    g_SceneFileRequests.push_back({*Files, *Save});
+}
 
 void SDLCALL OnMeshFilesSelected(void* UserData, const char* const* Files, int)
 {
@@ -85,6 +100,32 @@ void EditorLayer::OnDetach()
 
 void EditorLayer::OnUpdate()
 {
+    std::vector<SceneFileRequest> Requests;
+    {
+        const std::lock_guard Lock(g_PendingMeshPathsMutex);
+        Requests.swap(g_SceneFileRequests);
+    }
+    for (const auto& Request : Requests)
+    {
+        if (Request.Save)
+            SaveScene(Request.Path);
+        else
+        {
+            std::string Error;
+            auto Loaded = SceneSerializer::Load(Request.Path, Error);
+            if (!Loaded)
+            {
+                AddLog("Open failed: " + Error);
+                continue;
+            }
+            m_SceneRenderer.Clear();
+            m_Scene = std::move(*Loaded);
+            m_SelectedEntity = entt::null;
+            m_ScenePath = Request.Path;
+            m_SceneRenderer.Sync();
+            AddLog("Opened scene: " + m_ScenePath.string());
+        }
+    }
     if (!m_Scene.IsValid(m_SelectedEntity))
         m_SelectedEntity = entt::null;
 
@@ -193,6 +234,24 @@ void EditorLayer::OnUpdate()
     {
         if (ImGui::BeginMenu("File"))
         {
+            if (ImGui::MenuItem("New"))
+            {
+                m_SceneRenderer.Clear();
+                m_Scene.Clear();
+                m_ScenePath.clear();
+                m_SelectedEntity = entt::null;
+                g_MeshStatus = "No meshes loaded";
+            }
+            if (ImGui::MenuItem("Open..."))
+                OpenSceneDialog(false);
+            if (ImGui::MenuItem("Save"))
+            {
+                if (m_ScenePath.empty()) OpenSceneDialog(true);
+                else SaveScene(m_ScenePath);
+            }
+            if (ImGui::MenuItem("Save As..."))
+                OpenSceneDialog(true);
+            ImGui::Separator();
             if (ImGui::MenuItem("Open Meshes..."))
             {
                 OpenMeshImportDialog(entt::null);
@@ -567,6 +626,32 @@ void EditorLayer::OpenMeshImportDialog(entt::entity TargetEntity)
                            nullptr,
                            // Only single-select when attaching to an existing entity.
                            TargetEntity == entt::null);
+}
+
+void EditorLayer::SaveScene(const std::filesystem::path& Path)
+{
+    std::string Error;
+    auto Destination = Path;
+    if (!Destination.has_extension()) Destination += ".json";
+    if (SceneSerializer::Save(m_Scene, Destination, Error))
+    {
+        m_ScenePath = Destination;
+        AddLog("Saved scene: " + Destination.string());
+    }
+    else
+        AddLog("Save failed: " + Error);
+}
+
+void EditorLayer::OpenSceneDialog(bool Save)
+{
+    static const SDL_DialogFileFilter Filters[] = {{"Juicy Scene (JSON)", "json"}};
+    auto* Data = new bool(Save);
+    if (Save)
+        SDL_ShowSaveFileDialog(OnSceneFileSelected, Data, m_Window.GetSDLWindow(),
+                               Filters, 1, nullptr);
+    else
+        SDL_ShowOpenFileDialog(OnSceneFileSelected, Data, m_Window.GetSDLWindow(),
+                               Filters, 1, nullptr, false);
 }
 
 void EditorLayer::AddLog(std::string Message)

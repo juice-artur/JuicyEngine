@@ -8,6 +8,7 @@ add_subdirectory(glm)
 add_subdirectory(stb)
 add_subdirectory(ImGuizmo)
 add_subdirectory(entt)
+add_subdirectory(json)
 
 find_package(Vulkan REQUIRED)
 
@@ -48,4 +49,5 @@ target_link_libraries(vendor INTERFACE
     imgui
     imguizmo
     EnTT::EnTT
+    nlohmann_json::nlohmann_json
 )

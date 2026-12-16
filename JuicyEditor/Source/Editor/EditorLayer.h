@@ -34,6 +34,8 @@ private:
     void DuplicateEntity(entt::entity Entity);
     void DeleteEntity(entt::entity Entity);
     void OpenMeshImportDialog(entt::entity TargetEntity = entt::null);
+    void OpenSceneDialog(bool Save);
+    void SaveScene(const std::filesystem::path& Path);
 
 private:
     Window& m_Window;
@@ -46,6 +48,7 @@ private:
     bool m_ViewportHovered = false;
     
     Scene m_Scene;
+    std::filesystem::path m_ScenePath;
     SceneRenderer m_SceneRenderer;
     entt::entity m_SelectedEntity = entt::null;
     ImGuizmo::OPERATION m_GizmoOperation = ImGuizmo::TRANSLATE;

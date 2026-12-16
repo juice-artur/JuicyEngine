@@ -14,6 +14,7 @@ namespace JuicyEngine
 struct IDComponent
 {
     std::uint64_t Value = 0;
+    std::string UUID;
 };
 
 struct TagComponent
