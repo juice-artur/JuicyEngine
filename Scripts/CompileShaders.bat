@@ -1,6 +1,6 @@
 @echo off
 
-set "SCRIPT_DIR=$~dp0"
+set "SCRIPT_DIR=%~dp0"
 set "SHADER_DIR=%SCRIPT_DIR%../Sandbox/Assets/Shaders"
 set "ENGINE_SHADER_DIR=%SCRIPT_DIR%../JuicyEngine/Assets/Shaders"
 
