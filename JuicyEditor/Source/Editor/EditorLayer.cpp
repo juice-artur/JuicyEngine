@@ -294,22 +294,6 @@ void EditorLayer::OnUpdate(float DeltaTime)
         ImGui::EndMenuBar();
     }
 
-    ImGui::Begin("Runtime");
-
-    if (m_SceneState == SceneState::Edit)
-    {
-        if (ImGui::Button("Play"))
-            StartRuntime();
-    }
-    else
-    {
-        if (ImGui::Button("Stop"))
-            StopRuntime();
-    }
-
-    ImGui::Text("Delta time: %.4f s", DeltaTime);
-    ImGui::End();
-
     if (m_SceneState == SceneState::Play)
     {
         PollScriptReload();
@@ -326,6 +310,34 @@ void EditorLayer::OnUpdate(float DeltaTime)
 
     const bool ViewportVisible = ImGui::Begin("Scene Viewport");
     m_ViewportHovered = false;
+
+    const float ButtonSize = ImGui::GetFrameHeight();
+
+    const bool IsPlaying = m_SceneState == SceneState::Play;
+
+    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0, 0, 0, 0));
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0, 0, 0, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
+
+    ImGui::SetCursorPosX(
+        ImGui::GetCursorPosX() +
+        std::max(0.0f,
+            (ImGui::GetContentRegionAvail().x - ButtonSize) * 0.5f)
+    );
+
+    if (ImGui::Button(
+            IsPlaying ? "\xEF\x81\x8D##Runtime" : "\xEF\x81\x8B##Runtime",
+            ImVec2(ButtonSize, ButtonSize)))
+    {
+        if (IsPlaying)
+            StopRuntime();
+        else
+            StartRuntime();
+    }
+
+    ImGui::PopStyleVar();
+    ImGui::PopStyleColor(3);
     
     ImVec2 viewport_panel_size = ImGui::GetContentRegionAvail();
     if (ViewportVisible && viewport_panel_size.x >= 1.0f && viewport_panel_size.y >= 1.0f)

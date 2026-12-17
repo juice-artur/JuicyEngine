@@ -20,7 +20,24 @@ void ImGuiLayer::OnAttach()
     ImGuiIO& io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+    ImFontConfig BaseConfig;
+    BaseConfig.SizePixels = 16.0f;
+    io.Fonts->AddFontDefault(&BaseConfig);
 
+    ImFontConfig IconConfig;
+    IconConfig.MergeMode = true;
+    IconConfig.PixelSnapH = true;
+
+
+    static const ImWchar IconRanges[] = { 0xf04b, 0xf04d, 0 };
+
+    io.Fonts->AddFontFromFileTTF(
+        "Assets/Fonts/fontawesome/otfs/"
+        "Font Awesome 7 Free-Solid-900.otf",
+        16.0f,
+        &IconConfig,
+        IconRanges
+    );
     ImGui::StyleColorsDark();
 
     JE_CORE_ASSERT(m_Backend, "ImGuiLayer requires a backend!")
