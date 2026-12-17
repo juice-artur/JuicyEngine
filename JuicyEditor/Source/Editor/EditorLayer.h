@@ -7,6 +7,9 @@
 #include <ImGuizmo.h>
 #include <string>
 #include <vector>
+#include <chrono>
+#include <filesystem>
+#include <optional>
 
 namespace JuicyEngine
 {
@@ -46,6 +49,9 @@ private:
     void StartRuntime();
     void StopRuntime();
     void SetActiveScene(Scene& SceneRef);
+    void RefreshScriptTypes();
+
+    void PollScriptReload();
 
 private:
     enum class SceneState
@@ -80,7 +86,11 @@ private:
     std::unique_ptr<Scene> m_EditorScene = std::make_unique<Scene>();
     std::unique_ptr<Scene> m_RuntimeScene;
 
+    std::optional<std::filesystem::file_time_type> m_LastSeenScriptMarker;
+    std::chrono::steady_clock::time_point m_NextScriptReloadCheck{};
+
     Scene* m_ActiveScene = nullptr;
     std::unique_ptr<SceneRenderer> m_SceneRenderer;
+    std::vector<ScriptInfo> m_ScriptTypes;
 };
 } // namespace JuicyEngine

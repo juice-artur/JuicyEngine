@@ -12,6 +12,7 @@
 #include <vector>
 #include <unordered_map>
 #include <memory>
+#include "Scripting/ScriptRuntime.h"
 
 namespace JuicyEngine
 {
@@ -40,9 +41,10 @@ public:
 
     std::unique_ptr<Scene> Clone() const;
 
-    void OnRuntimeStart();
+    bool OnRuntimeStart(const std::filesystem::path& modulePath, std::string& error);
     void OnRuntimeUpdate(float DeltaTime);
     void OnRuntimeStop();
+    bool ReloadScripts(const std::filesystem::path& modulePath, std::string& error);
 
     bool IsRunning() const { return m_IsRunning; }
 
@@ -175,6 +177,7 @@ private:
     std::uint64_t m_NextID = 1;
 
     bool m_IsRunning = false;
+    std::unique_ptr<ScriptRuntime> m_Scripts;
 };
 
 } // namespace JuicyEngine

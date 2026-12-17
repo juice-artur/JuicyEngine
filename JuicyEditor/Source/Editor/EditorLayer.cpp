@@ -74,6 +74,19 @@ void SDLCALL OnMeshFilesSelected(void* UserData, const char* const* Files, int)
 }
 }
 
+std::optional<std::filesystem::file_time_type> ReadScriptMarker()
+{
+    std::filesystem::path marker{JE_GAME_MODULE_PATH};
+    marker += ".ready";
+
+    std::error_code error;
+    const auto timestamp = std::filesystem::last_write_time(marker, error);
+    if (error)
+        return std::nullopt;
+
+    return timestamp;
+}
+
 EditorLayer::EditorLayer(Window& Window,
                          Application& Application,
                          Viewport& Viewport,
@@ -91,7 +104,11 @@ EditorLayer::EditorLayer(Window& Window,
 
 EditorLayer::~EditorLayer() {}
 
-void EditorLayer::OnAttach() { m_SavedSnapshot = SceneSnapshot(); }
+void EditorLayer::OnAttach() 
+{ 
+    m_SavedSnapshot = SceneSnapshot(); 
+    RefreshScriptTypes();
+}
 
 void EditorLayer::OnDetach()
 {
@@ -294,7 +311,10 @@ void EditorLayer::OnUpdate(float DeltaTime)
     ImGui::End();
 
     if (m_SceneState == SceneState::Play)
+    {
+        PollScriptReload();
         m_RuntimeScene->OnRuntimeUpdate(DeltaTime);
+    }
 
     DrawSceneHierarchy();
     DrawInspector();
@@ -542,6 +562,31 @@ void EditorLayer::DrawInspector()
             OpenMeshImportDialog(Entity);
         ImGui::EndDisabled();
     }
+
+    ImGui::SeparatorText("Script");
+
+    const auto* script = m_ActiveScene->TryGetComponent<ScriptComponent>(Entity);
+    ImGui::BeginDisabled(m_SceneState != SceneState::Edit);
+
+    if (ImGui::BeginCombo("Type", script ? script->TypeID.c_str() : "<none>"))
+    {
+        if (ImGui::Selectable("<none>", !script))
+            m_ActiveScene->RemoveComponent<ScriptComponent>(Entity);
+
+        for (const auto& type : m_ScriptTypes)
+        {
+            ImGui::PushID(type.ID.c_str());
+            if (ImGui::Selectable(type.DisplayName.c_str()))
+            {
+                m_ActiveScene->AddOrReplaceComponent<ScriptComponent>(
+                    Entity, ScriptComponent{type.ID});
+            }
+            ImGui::PopID();
+        }
+        ImGui::EndCombo();
+    }
+
+ImGui::EndDisabled();
     ImGui::SeparatorText("Transform");
 
     float Position[3], Rotation[3], Scale[3];
@@ -697,6 +742,10 @@ std::string EditorLayer::SceneSnapshot() const
         const auto* Mesh = m_EditorScene->TryGetMeshRenderer(Entity);
         Out << ' ' << (Mesh != nullptr);
         if (Mesh) Out << std::quoted(Mesh->MeshAssetPath.generic_string());
+        const auto* script = m_EditorScene->TryGetComponent<ScriptComponent>(Entity);
+        Out << ' ' << (script != nullptr);
+        if (script)
+            Out << ' ' << std::quoted(script->TypeID);
         Out << '\n';
     }
     return Out.str();
@@ -826,11 +875,48 @@ void EditorLayer::StartRuntime()
     if (m_SceneState == SceneState::Play)
         return;
 
-    m_RuntimeScene = m_EditorScene->Clone();
-    m_RuntimeScene->OnRuntimeStart();
+    auto runtime = m_EditorScene->Clone();
 
+    const auto initialMarker = ReadScriptMarker();
+
+    std::string error;
+    if (!runtime->OnRuntimeStart(JE_GAME_MODULE_PATH, error))
+    {
+        AddLog("Could not start scripts: " + error);
+        return;
+    }
+
+    m_LastSeenScriptMarker = initialMarker;
+    m_NextScriptReloadCheck =
+        std::chrono::steady_clock::now() + std::chrono::milliseconds{250};
+
+    m_RuntimeScene = std::move(runtime);
     SetActiveScene(*m_RuntimeScene);
     m_SceneState = SceneState::Play;
+}
+
+void EditorLayer::PollScriptReload()
+{
+    const auto now = std::chrono::steady_clock::now();
+    if (now < m_NextScriptReloadCheck)
+        return;
+
+    m_NextScriptReloadCheck = now + std::chrono::milliseconds{250};
+
+    const auto marker = ReadScriptMarker();
+    if (!marker || marker == m_LastSeenScriptMarker)
+        return;
+
+    m_LastSeenScriptMarker = marker;
+
+    std::string error;
+    if (!m_RuntimeScene->ReloadScripts(JE_GAME_MODULE_PATH, error))
+    {
+        AddLog("Script hot reload failed: " + error);
+        return;
+    }
+
+    AddLog("Scripts reloaded");
 }
 
 void EditorLayer::StopRuntime()
@@ -844,5 +930,17 @@ void EditorLayer::StopRuntime()
     m_RuntimeScene.reset();
 
     m_SceneState = SceneState::Edit;
+}
+
+void EditorLayer::RefreshScriptTypes()
+{
+    Scene emptyScene;
+    ScriptRuntime catalog;
+    std::string error;
+
+    if (catalog.Reload(emptyScene, JE_GAME_MODULE_PATH, error))
+        m_ScriptTypes = catalog.GetTypes();
+    else
+        AddLog("Could not read script types: " + error);
 }
 }

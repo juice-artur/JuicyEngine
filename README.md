@@ -36,11 +36,10 @@ errors are logged. Invalid scene files leave the current scene intact.
 - Dirty detection compares persisted scene values, including edits through mutable
   component references. Extend the snapshot and serializer together when adding
   new persisted component types.
-
-Lifecycle tests: configure with `-DJE_BUILD_TESTS=ON`, build, then run
-`ctest --test-dir build -R SceneLifecycle --output-on-failure`.
-
 ---
+
+### Build Game code
+```cmake --build build --target GameScripts --config Debug```
 # Project setup
 
 ## Cloning

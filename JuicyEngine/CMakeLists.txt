@@ -88,6 +88,10 @@ set(SOURCES
     Source/ImGui/ImGuiBackend.h
     Source/ImGui/ImGuiLayer.cpp
     Source/ImGui/ImGuiLayer.h
+    Source/Scripting/Script.h
+    Source/Scripting/ScriptRuntime.cpp
+    Source/Scripting/ScriptRuntime.h
+    Source/Scripting/ScriptAPI.h
 )
 
 if(WIN32)
@@ -126,7 +130,7 @@ source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES ${SOURCES})
 
 target_link_libraries(JuicyEngine
         PUBLIC  project_options vendor
-        PRIVATE project_warnings
+        PRIVATE project_warnings ${CMAKE_DL_LIBS}
 )
 
 target_include_directories(JuicyEngine PUBLIC "Source" "${CMAKE_CURRENT_BINARY_DIR}/Generated")

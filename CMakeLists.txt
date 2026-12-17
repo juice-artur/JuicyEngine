@@ -25,5 +25,13 @@ option(JE_ENABLE_GPU_DEBUG_INFO "Enable GPU resource names and command labels" O
 
 # Projects
 add_subdirectory(JuicyEngine)
+add_subdirectory(GameScripts)
 add_subdirectory(JuicyEditor)
 add_subdirectory(Sandbox)
+
+foreach(app IN ITEMS Sandbox JuicyEditor)
+    add_dependencies(${app} GameScripts)
+    target_compile_definitions(${app} PRIVATE
+        JE_GAME_MODULE_PATH="$<TARGET_FILE:GameScripts>"
+    )
+endforeach()

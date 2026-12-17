@@ -99,6 +99,7 @@ std::size_t Scene::GetEntityCount() const
 
 void Scene::Clear()
 {
+    OnRuntimeStop();
     m_Registry.clear();
     m_Entities.clear();
     m_NextID = 1;
@@ -144,28 +145,47 @@ const MeshRendererComponent* Scene::TryGetMeshRenderer(entt::entity Entity) cons
     return TryGetComponent<MeshRendererComponent>(Entity);
 }
 
-void Scene::OnRuntimeStart()
+bool Scene::OnRuntimeStart(const std::filesystem::path& modulePath, std::string& error)
 {
+    error.clear();
     if (m_IsRunning)
-        return;
+        return true;
+
+    auto scripts = std::make_unique<ScriptRuntime>();
+    if (!scripts->Reload(*this, modulePath, error))
+        return false;
+
+    m_Scripts = std::move(scripts);
+
     m_IsRunning = true;
+    return true;
 }
 
 void Scene::OnRuntimeUpdate(float DeltaTime)
 {
     if (!m_IsRunning)
         return;
-    UNUSED(DeltaTime);
+
+    m_Scripts->Update(*this, DeltaTime);
 }
 
 void Scene::OnRuntimeStop()
 {
-    if (!m_IsRunning)
-        return;
-
+    m_Scripts.reset();
     m_IsRunning = false;
 }
 
+bool Scene::ReloadScripts(const std::filesystem::path& modulePath,
+                          std::string& error)
+{
+    if (!m_IsRunning)
+    {
+        error = "Scene is not running";
+        return false;
+    }
+
+    return m_Scripts->Reload(*this, modulePath, error);
+}
 
 std::unique_ptr<Scene> Scene::Clone() const
 {

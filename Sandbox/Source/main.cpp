@@ -32,7 +32,8 @@ public:
             std::make_unique<JuicyEngine::SceneRenderer>(
                 m_Scene, m_Meshes);
 
-        m_Scene.OnRuntimeStart();
+        if (!m_Scene.OnRuntimeStart(JE_GAME_MODULE_PATH, Error))
+            throw std::runtime_error("Could not start scripts: " + Error);
         m_Renderer->Sync();
     }
 

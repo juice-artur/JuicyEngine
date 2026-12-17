@@ -32,4 +32,10 @@ struct MeshRendererComponent
     std::filesystem::path MeshAssetPath;
 };
 
+struct ScriptComponent
+{
+    std::string TypeID;
+};
+
+
 } // namespace JuicyEngine

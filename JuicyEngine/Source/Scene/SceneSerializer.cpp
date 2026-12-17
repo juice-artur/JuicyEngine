@@ -57,6 +57,10 @@ bool SceneSerializer::Save(const Scene& Source, const std::filesystem::path& Pat
                 auto Relative = Asset.lexically_relative(Base);
                 Item["mesh"] = {{"asset", (Relative.empty() ? Asset : Relative).generic_string()}};
             }
+
+            if (const auto* script = Source.TryGetComponent<ScriptComponent>(Entity))
+                Item["script"] = {{"type", script->TypeID}};
+
             Root["entities"].push_back(std::move(Item));
         }
         {
@@ -120,6 +124,14 @@ std::unique_ptr<Scene> SceneSerializer::Load(const std::filesystem::path& Path, 
                 Require(!Asset.empty(), "Empty mesh asset path");
                 if (Asset.is_relative()) Asset = Base / Asset;
                 Result->AddComponent<MeshRendererComponent>(Entity, Asset.lexically_normal());
+            }
+
+            if (Item.contains("script"))
+            {
+               auto type = Item.at("script").at("type").get<std::string>();
+               Require(!type.empty(), "Empty script type");
+               Result->AddComponent<ScriptComponent>(
+                   Entity, ScriptComponent{std::move(type)});
             }
         }
         return Result;
