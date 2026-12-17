@@ -53,6 +53,19 @@ private:
 
     void PollScriptReload();
 
+    template<typename... T>
+void DrawAddComponentMenu(Scene& SceneRef, entt::entity Entity, JuicyEngine::ComponentGroup<T...>)
+{
+   ([&]()
+    {
+        if (!SceneRef.HasComponent<T>(Entity))
+        {
+            if (ImGui::Selectable(GetComponentName<T>()))
+                SceneRef.AddComponent<T>(Entity);
+        }
+    }(), ...);
+}
+
 private:
     enum class SceneState
     {

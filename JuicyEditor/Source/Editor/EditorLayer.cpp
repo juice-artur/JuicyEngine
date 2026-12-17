@@ -553,10 +553,23 @@ void EditorLayer::DrawInspector()
     auto& Transform = m_ActiveScene->GetTransform(Entity);
     ImGui::InputText("Name", &Tag.Name);
 
+
+    ImGui::BeginDisabled(m_SceneState != SceneState::Edit);
+
+    if (ImGui::BeginCombo("##AddComponent", "Add Component..."))
+    {
+        DrawAddComponentMenu(*m_ActiveScene, Entity, JuicyEngine::AddableComponents{});
+        ImGui::EndCombo();
+    }
+
+    ImGui::EndDisabled();
+
     const auto* Renderer = m_ActiveScene->TryGetMeshRenderer(Entity);
     bool RemoveMeshComponent = false;
     if (Renderer != nullptr)
     {
+        ImGui::SeparatorText("Mesh");
+        
         ImGui::TextUnformatted("Type: Mesh entity");
         ImGui::TextWrapped("Asset: %s", Renderer->MeshAssetPath.empty() ? "<none>" : Renderer->MeshAssetPath.string().c_str());
         ImGui::BeginDisabled(m_SceneState != SceneState::Edit);
@@ -566,39 +579,91 @@ void EditorLayer::DrawInspector()
         ImGui::SameLine();
         RemoveMeshComponent = ImGui::Button("Remove Mesh");
     }
-    else
-    {
-        ImGui::TextUnformatted("Type: Empty entity");
-        ImGui::BeginDisabled(m_SceneState != SceneState::Edit);
-        if (ImGui::Button("Add Mesh..."))
-            OpenMeshImportDialog(Entity);
-        ImGui::EndDisabled();
-    }
-
-    ImGui::SeparatorText("Script");
 
     const auto* script = m_ActiveScene->TryGetComponent<ScriptComponent>(Entity);
+
     ImGui::BeginDisabled(m_SceneState != SceneState::Edit);
-
-    if (ImGui::BeginCombo("Type", script ? script->TypeID.c_str() : "<none>"))
+    if(script)
     {
-        if (ImGui::Selectable("<none>", !script))
-            m_ActiveScene->RemoveComponent<ScriptComponent>(Entity);
+        ImGui::SeparatorText("Script");
 
-        for (const auto& type : m_ScriptTypes)
+        if (ImGui::BeginCombo("Type", script ? script->TypeID.c_str() : "<none>"))
         {
-            ImGui::PushID(type.ID.c_str());
-            if (ImGui::Selectable(type.DisplayName.c_str()))
+            if (ImGui::Selectable("<none>", !script))
+                m_ActiveScene->RemoveComponent<ScriptComponent>(Entity);
+
+            for (const auto& type : m_ScriptTypes)
             {
-                m_ActiveScene->AddOrReplaceComponent<ScriptComponent>(
-                    Entity, ScriptComponent{type.ID});
+                ImGui::PushID(type.ID.c_str());
+                if (ImGui::Selectable(type.DisplayName.c_str()))
+                {
+                    m_ActiveScene->AddOrReplaceComponent<ScriptComponent>(
+                        Entity, ScriptComponent{type.ID});
+                }
+                ImGui::PopID();
             }
-            ImGui::PopID();
+            ImGui::EndCombo();
         }
-        ImGui::EndCombo();
     }
 
-ImGui::EndDisabled();
+    ImGui::EndDisabled();
+
+    auto* lightSrc = m_ActiveScene->TryGetComponent<PointLightComponent>(Entity);
+
+    ImGui::BeginDisabled(m_SceneState != SceneState::Edit);
+    if(lightSrc)
+    {
+        ImGui::PushID("PointLightComponent");
+
+        bool RemoveLight = false;
+
+        if (ImGui::BeginTable("Header", 2, ImGuiTableFlags_SizingStretchProp))
+        {
+            ImGui::TableSetupColumn("Title", ImGuiTableColumnFlags_WidthStretch);
+            ImGui::TableSetupColumn(
+                "Action",
+                ImGuiTableColumnFlags_WidthFixed,
+                ImGui::CalcTextSize("x").x + ImGui::GetStyle().FramePadding.x * 2.0f
+            );
+        
+            ImGui::TableNextRow();
+            ImGui::TableSetColumnIndex(0);
+            ImGui::SeparatorText("Point Light");
+        
+            ImGui::TableSetColumnIndex(1);
+            RemoveLight = ImGui::SmallButton("x");
+        
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Remove component");
+        
+            ImGui::EndTable();
+        }
+
+        ImGui::ColorEdit3("Color", &lightSrc->Color.x);
+
+        ImGui::DragFloat(
+            "Intensity", &lightSrc->Intensity,
+            0.1f, 0.0f, 1000.0f, "%.2f",
+            ImGuiSliderFlags_AlwaysClamp
+        );
+    
+        ImGui::DragFloat(
+            "Radius", &lightSrc->Radius,
+            0.1f, 0.01f, 1000.0f, "%.2f",
+            ImGuiSliderFlags_AlwaysClamp
+        );
+
+        if (RemoveLight)
+        {
+            m_ActiveScene->RemoveComponent<PointLightComponent>(Entity);
+            lightSrc = nullptr;
+        }
+
+        ImGui::PopID();
+    }
+
+    ImGui::EndDisabled();
+
     ImGui::SeparatorText("Transform");
 
     float Position[3], Rotation[3], Scale[3];
@@ -630,7 +695,6 @@ ImGui::EndDisabled();
     ImGui::PopID();
     ImGui::End();
 
-    // Component references above must not be used after either action.
     if (RemoveMeshComponent)
     {
         if (m_SceneRenderer->RemoveMesh(Entity))
