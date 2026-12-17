@@ -18,6 +18,12 @@ struct UniformBufferObject
     glm::mat4 Proj;
 };
 
+struct ShadowUniformBufferObject
+{
+    glm::mat4 Model;
+    glm::mat4 LightSpace;
+};
+
 struct TextureData
 {
     std::vector<uint8_t> Pixels;
@@ -26,15 +32,14 @@ struct TextureData
 
     bool Valid() const
     {
-        return Width > 0 && Height > 0 &&
-               Pixels.size() == static_cast<size_t>(Width) * static_cast<size_t>(Height) * 4;
+        return Width > 0 && Height > 0 && Pixels.size() == static_cast<size_t>(Width) * static_cast<size_t>(Height) * 4;
     }
 };
 
 struct Mesh
 {
     std::string Name;
-    glm::mat4 Transform = glm::mat4(1.0f); 
+    glm::mat4 Transform = glm::mat4(1.0f);
     std::vector<Vertex> Vertices;
     std::vector<uint32_t> Indices;
     TextureData BaseColorTexture;

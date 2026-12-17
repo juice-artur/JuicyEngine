@@ -53,7 +53,7 @@ public:
     }
     VkImageView GetColorImageView() const;
 
-     VkImage GetObjectIDImage() const
+    VkImage GetObjectIDImage() const
     {
         return ObjectIDImage ? ObjectIDImage->GetImage() : VK_NULL_HANDLE;
     }

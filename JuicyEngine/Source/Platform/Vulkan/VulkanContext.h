@@ -47,7 +47,10 @@ public:
     virtual void PrepareShutdown() override;
     void SetPresentationMode(PresentationMode Mode) override;
 
-    VkDescriptorSetLayout GetSceneDescriptorSetLayout() const { return m_SceneDescriptorSetLayout; }
+    VkDescriptorSetLayout GetSceneDescriptorSetLayout() const
+    {
+        return m_SceneDescriptorSetLayout;
+    }
 
     // Viewport
     virtual void Resize(uint32_t Width, uint32_t Height) override;
@@ -92,18 +95,24 @@ public:
     void DestroyViewportFramebuffer();
     VkExtent2D GetViewportSize() const;
 
+    VkDescriptorImageInfo GetShadowMapImageInfo() const;
+
 private:
     void CreateViewportGraphicsPipeline();
+    void CreateShadowMapGraphicsPipeline();
     void CreatePresentationPipeline();
 
     void CreateSceneDescriptorSetLayout();
     void DestroySceneDescriptorSetLayout();
 
+    void CreateShadowDescriptorSetLayout();
+    void DestroyShadowDescriptorSetLayout();
+
     void CreateImGuiRenderPass();
     void CreateImGuiFramebuffers();
     void DestroyImGuiFramebuffers();
 
-    void RecordCommandBuffer(VulkanRenderCommandBuffer& CB);
+    void RecordCommandBuffer(VulkanRenderCommandBuffer& CB, const glm::mat4& LightSpace);
 
     void RecreateSwapChain();
 
@@ -112,10 +121,14 @@ private:
     void CreateDescriptorPool();
 
     void CreateDepthResources();
-    VkFormat FindSupportedFormat(const std::vector<VkFormat>& Candidates, VkImageTiling Tiling, VkFormatFeatureFlags Features);
+    VkFormat
+    FindSupportedFormat(const std::vector<VkFormat>& Candidates, VkImageTiling Tiling, VkFormatFeatureFlags Features);
     void CreatePresentationResources();
     void UpdatePresentationDescriptor();
     void DestroyPresentationResources();
+
+    VkDescriptorSet GetShadowDescriptorSet(uint32_t FrameIndex) const;
+    void UpdateShadowUniforms(uint32_t FrameIndex, const glm::mat4& LightSpace);
 
 private:
     VulkanDeviceManager* m_DeviceManager = nullptr;
@@ -148,11 +161,16 @@ private:
     VkRenderPass ImGuiRenderPass = VK_NULL_HANDLE;
     std::vector<std::unique_ptr<VulkanFramebuffer>> ImGuiFramebuffers;
     std::unique_ptr<VulkanRenderTarget> m_ViewportRT;
+
+    std::unique_ptr<VulkanRenderTarget> ShadowMapRT;
+    VulkanPipeline ShadowGraphicsPipeline;
+    VkDescriptorSetLayout ShadowDescriptorSetLayout = VK_NULL_HANDLE;
+
     void* WindowPtr = nullptr;
 
     bool Skip = false;
     bool FramebufferResized = false;
-    
+
     std::vector<std::unique_ptr<VulkanMesh>> m_Meshes;
 
     const Camera* m_Camera = nullptr;

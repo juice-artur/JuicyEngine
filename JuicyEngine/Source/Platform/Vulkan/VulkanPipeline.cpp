@@ -14,18 +14,18 @@ static VkFormat ToVkFormat(VertexFormat Format)
 {
     switch (Format)
     {
-        case VertexFormat::Float:  return VK_FORMAT_R32_SFLOAT;
+        case VertexFormat::Float: return VK_FORMAT_R32_SFLOAT;
         case VertexFormat::Float2: return VK_FORMAT_R32G32_SFLOAT;
         case VertexFormat::Float3: return VK_FORMAT_R32G32B32_SFLOAT;
         case VertexFormat::Float4: return VK_FORMAT_R32G32B32A32_SFLOAT;
-        case VertexFormat::Int:    return VK_FORMAT_R32_SINT;
-        case VertexFormat::Int2:   return VK_FORMAT_R32G32_SINT;
-        case VertexFormat::Int3:   return VK_FORMAT_R32G32B32_SINT;
-        case VertexFormat::Int4:   return VK_FORMAT_R32G32B32A32_SINT;
-        case VertexFormat::UInt:   return VK_FORMAT_R32_UINT;
-        case VertexFormat::UInt2:  return VK_FORMAT_R32G32_UINT;
-        case VertexFormat::UInt3:  return VK_FORMAT_R32G32B32_UINT;
-        case VertexFormat::UInt4:  return VK_FORMAT_R32G32B32A32_UINT;
+        case VertexFormat::Int: return VK_FORMAT_R32_SINT;
+        case VertexFormat::Int2: return VK_FORMAT_R32G32_SINT;
+        case VertexFormat::Int3: return VK_FORMAT_R32G32B32_SINT;
+        case VertexFormat::Int4: return VK_FORMAT_R32G32B32A32_SINT;
+        case VertexFormat::UInt: return VK_FORMAT_R32_UINT;
+        case VertexFormat::UInt2: return VK_FORMAT_R32G32_UINT;
+        case VertexFormat::UInt3: return VK_FORMAT_R32G32B32_UINT;
+        case VertexFormat::UInt4: return VK_FORMAT_R32G32B32A32_UINT;
     }
 
     JE_CORE_ASSERT(false, "Unknown vertex format!");
@@ -36,7 +36,7 @@ static VkVertexInputRate ToVkInputRate(VertexInputRate Rate)
 {
     switch (Rate)
     {
-        case VertexInputRate::Vertex:   return VK_VERTEX_INPUT_RATE_VERTEX;
+        case VertexInputRate::Vertex: return VK_VERTEX_INPUT_RATE_VERTEX;
         case VertexInputRate::Instance: return VK_VERTEX_INPUT_RATE_INSTANCE;
     }
 
@@ -48,9 +48,9 @@ static VkCullModeFlags ToVkCullMode(CullMode Mode)
 {
     switch (Mode)
     {
-        case CullMode::None:         return VK_CULL_MODE_NONE;
-        case CullMode::Front:        return VK_CULL_MODE_FRONT_BIT;
-        case CullMode::Back:         return VK_CULL_MODE_BACK_BIT;
+        case CullMode::None: return VK_CULL_MODE_NONE;
+        case CullMode::Front: return VK_CULL_MODE_FRONT_BIT;
+        case CullMode::Back: return VK_CULL_MODE_BACK_BIT;
         case CullMode::FrontAndBack: return VK_CULL_MODE_FRONT_AND_BACK;
     }
 
@@ -71,7 +71,9 @@ VkShaderStageFlagBits VulkanPipeline::ToVkStage(ShaderStage Stage)
     return VK_SHADER_STAGE_VERTEX_BIT;
 }
 
-void VulkanPipeline::Create(const GraphicsPipelineDesc& Desc, VkRenderPass RenderPass, VkDescriptorSetLayout DescriptorSetLayout)
+void VulkanPipeline::Create(const GraphicsPipelineDesc& Desc,
+                            VkRenderPass RenderPass,
+                            VkDescriptorSetLayout DescriptorSetLayout)
 {
     JE_CORE_ASSERT(DescriptorSetLayout != VK_NULL_HANDLE, "Pipeline requires a descriptor set layout!");
     DescriptorSetLayoutHandle = DescriptorSetLayout;
@@ -118,7 +120,6 @@ void VulkanPipeline::Create(const GraphicsPipelineDesc& Desc, VkRenderPass Rende
         Attributes.push_back(VkAttribute);
     }
 
-
     VkPipelineVertexInputStateCreateInfo VertexInputInfo {};
     VertexInputInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
     VertexInputInfo.vertexBindingDescriptionCount = static_cast<uint32_t>(Bindings.size());
@@ -143,7 +144,11 @@ void VulkanPipeline::Create(const GraphicsPipelineDesc& Desc, VkRenderPass Rende
     Rasterizer.lineWidth = 1.0f;
     Rasterizer.cullMode = ToVkCullMode(Desc.Cull);
     Rasterizer.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
-    Rasterizer.depthBiasEnable = VK_FALSE;
+    Rasterizer.depthBiasEnable = Desc.DepthBiasEnable ? VK_TRUE : VK_FALSE;
+    Rasterizer.depthBiasConstantFactor = Desc.Constant;
+    Rasterizer.depthBiasClamp = Desc.Clamp;
+    Rasterizer.depthBiasEnable = Desc.DepthBiasEnable ? VK_TRUE : VK_FALSE;
+    Rasterizer.depthBiasSlopeFactor = Desc.Slope;
 
     VkPipelineMultisampleStateCreateInfo Multisampling {};
     Multisampling.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
@@ -152,7 +157,7 @@ void VulkanPipeline::Create(const GraphicsPipelineDesc& Desc, VkRenderPass Rende
 
     VkPipelineDepthStencilStateCreateInfo DepthStencil {};
     DepthStencil.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
-    DepthStencil.depthTestEnable =  Desc.DepthTest ? VK_TRUE : VK_FALSE;
+    DepthStencil.depthTestEnable = Desc.DepthTest ? VK_TRUE : VK_FALSE;
     DepthStencil.depthWriteEnable = Desc.DepthWrite ? VK_TRUE : VK_FALSE;
     DepthStencil.depthCompareOp = VK_COMPARE_OP_LESS;
     DepthStencil.depthBoundsTestEnable = VK_FALSE;
@@ -203,13 +208,14 @@ void VulkanPipeline::Create(const GraphicsPipelineDesc& Desc, VkRenderPass Rende
     PipelineLayoutInfo.pushConstantRangeCount = static_cast<uint32_t>(PushConstants.size());
     PipelineLayoutInfo.pPushConstantRanges = PushConstants.data();
 
-    auto PipelineLayoutResult =
-        vkCreatePipelineLayout(m_Context.GetDevice()->GetLogicalDevice(), &PipelineLayoutInfo, nullptr, &PipelineLayout);
+    auto PipelineLayoutResult = vkCreatePipelineLayout(
+        m_Context.GetDevice()->GetLogicalDevice(), &PipelineLayoutInfo, nullptr, &PipelineLayout);
 
     JE_CORE_ASSERT(PipelineLayoutResult == VK_SUCCESS, "Failed to create pipeline layout!")
 
     if (!Desc.DebugName.empty())
-        m_Context.GetDevice()->GetDebug().SetObjectName(VK_OBJECT_TYPE_PIPELINE_LAYOUT, PipelineLayout, Desc.DebugName + ".Layout");
+        m_Context.GetDevice()->GetDebug().SetObjectName(
+            VK_OBJECT_TYPE_PIPELINE_LAYOUT, PipelineLayout, Desc.DebugName + ".Layout");
 
     VkGraphicsPipelineCreateInfo PipelineInfo {};
     PipelineInfo.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;

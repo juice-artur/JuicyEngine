@@ -29,7 +29,9 @@ void VulkanBuffer::CopyBuffer(VkBuffer SrcBuffer, VkBuffer DstBuffer, VkDeviceSi
     RHI::Vulkan::VulkanUtils::EndSingleTimeCommands(m_Context, CommandBuffer);
 }
 
-VulkanVertexBuffer::VulkanVertexBuffer(VulkanContext& Context, const std::vector<Vertex>& Vertexes, std::string_view DebugName)
+VulkanVertexBuffer::VulkanVertexBuffer(VulkanContext& Context,
+                                       const std::vector<Vertex>& Vertexes,
+                                       std::string_view DebugName)
     : VulkanBuffer(Context)
 {
     const auto VertexCount = Vertexes.size();
@@ -45,7 +47,8 @@ VulkanVertexBuffer::VulkanVertexBuffer(VulkanContext& Context, const std::vector
                                            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
                                            StagingBuffer,
                                            StagingBufferMemory,
-                                           DebugName.empty() ? std::string_view {} : std::string(DebugName) + ".Staging");
+                                           DebugName.empty() ? std::string_view {}
+                                                             : std::string(DebugName) + ".Staging");
 
     void* Data;
     const VkResult MapResult =
@@ -71,26 +74,36 @@ VulkanVertexBuffer::VulkanVertexBuffer(VulkanContext& Context, const std::vector
 
 VulkanVertexBuffer::~VulkanVertexBuffer() {}
 
-VulkanVertexBuffer::VulkanVertexBuffer(VulkanContext& Context, const std::vector<Vertex>& Vertexes, const BufferDesc& Desc)
+VulkanVertexBuffer::VulkanVertexBuffer(VulkanContext& Context,
+                                       const std::vector<Vertex>& Vertexes,
+                                       const BufferDesc& Desc)
     : VulkanVertexBuffer(Context, Vertexes, Desc.DebugName)
 {
 }
 
-VulkanIndexBuffer::VulkanIndexBuffer(VulkanContext& Context, const std::vector<uint16_t>& Indexes, std::string_view DebugName)
+VulkanIndexBuffer::VulkanIndexBuffer(VulkanContext& Context,
+                                     const std::vector<uint16_t>& Indexes,
+                                     std::string_view DebugName)
     : VulkanBuffer(Context)
 {
     Init(Indexes.data(), Indexes.size(), sizeof(uint16_t), DebugName);
 }
-VulkanIndexBuffer::VulkanIndexBuffer(VulkanContext& Context, const std::vector<uint32_t>& Indexes, std::string_view DebugName)
+VulkanIndexBuffer::VulkanIndexBuffer(VulkanContext& Context,
+                                     const std::vector<uint32_t>& Indexes,
+                                     std::string_view DebugName)
     : VulkanBuffer(Context)
 {
     Init(Indexes.data(), Indexes.size(), sizeof(uint32_t), DebugName);
 }
-VulkanIndexBuffer::VulkanIndexBuffer(VulkanContext& Context, const std::vector<uint16_t>& Indexes, const BufferDesc& Desc)
+VulkanIndexBuffer::VulkanIndexBuffer(VulkanContext& Context,
+                                     const std::vector<uint16_t>& Indexes,
+                                     const BufferDesc& Desc)
     : VulkanIndexBuffer(Context, Indexes, Desc.DebugName)
 {
 }
-VulkanIndexBuffer::VulkanIndexBuffer(VulkanContext& Context, const std::vector<uint32_t>& Indexes, const BufferDesc& Desc)
+VulkanIndexBuffer::VulkanIndexBuffer(VulkanContext& Context,
+                                     const std::vector<uint32_t>& Indexes,
+                                     const BufferDesc& Desc)
     : VulkanIndexBuffer(Context, Indexes, Desc.DebugName)
 {
 }
@@ -111,7 +124,8 @@ void VulkanIndexBuffer::Init(const void* Source, size_t Count, size_t ElementSiz
                                            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
                                            StagingBuffer,
                                            StagingBufferMemory,
-                                           DebugName.empty() ? std::string_view {} : std::string(DebugName) + ".Staging");
+                                           DebugName.empty() ? std::string_view {}
+                                                             : std::string(DebugName) + ".Staging");
 
     void* Data = nullptr;
     vkMapMemory(m_Context.GetDevice()->GetLogicalDevice(), StagingBufferMemory, 0, BufferSize, 0, &Data);
@@ -153,8 +167,7 @@ VulkanUniformBuffer::~VulkanUniformBuffer() {}
 void VulkanUniformBuffer::UploadData(int Size, void* Data)
 {
     void* MappedData = nullptr;
-    VkResult MapResult =
-        vkMapMemory(m_Context.GetDevice()->GetLogicalDevice(), BufferMemory, 0, Size, 0, &MappedData);
+    VkResult MapResult = vkMapMemory(m_Context.GetDevice()->GetLogicalDevice(), BufferMemory, 0, Size, 0, &MappedData);
     JE_CORE_ASSERT(MapResult == VK_SUCCESS, "Failed to map uniform buffer memory")
 
     memcpy(MappedData, Data, Size);

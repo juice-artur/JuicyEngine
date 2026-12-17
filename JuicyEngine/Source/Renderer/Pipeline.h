@@ -86,6 +86,11 @@ struct GraphicsPipelineDesc
     bool DepthTest = true;
     bool DepthWrite = true;
     CullMode Cull = CullMode::None;
+
+    bool DepthBiasEnable = false;
+    float Constant = 0;
+    float Slope = 0;
+    float Clamp = 0.0;
 };
 
 } // namespace JuicyEngine
