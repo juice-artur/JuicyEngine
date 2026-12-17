@@ -67,31 +67,7 @@ void VulkanContext::Init(void* Window)
 
     CreateSyncObjects();
 
-    BufferDesc VertexDesc {};
-    VertexDesc.Size = Vertices.size() * sizeof(Vertex);
-    VertexDesc.DebugName = "Fallback.VertexBuffer";
-    VertexBuffer = std::make_unique<VulkanVertexBuffer>(*this, Vertices, VertexDesc);
-
-    BufferDesc IndexDesc {};
-    IndexDesc.Size = Indices.size() * sizeof(uint16_t);
-    IndexDesc.DebugName = "Fallback.IndexBuffer";
-    IndexBuffer = std::make_unique<VulkanIndexBuffer>(*this, Indices, IndexDesc);
-
-    for (uint32_t i = 0; i < FallbackUniformBuffers.size(); ++i)
-    {
-        BufferDesc UboDesc {};
-        UboDesc.Size = sizeof(UniformBufferObject);
-        UboDesc.DebugName = "Fallback.UBO[" + std::to_string(i) + "]";
-        FallbackUniformBuffers[i] = std::make_unique<VulkanUniformBuffer>(*this, UboDesc);
-    }
-
-    TextureFileDesc TexDesc {};
-    TexDesc.Path = "Assets/Textures/statue.jpg";
-    TexDesc.DebugName = "Fallback.Texture(statue.jpg)";
-    Texture = std::make_unique<VulkanTexture2D>(*this, TexDesc);
-
     CreateDescriptorPool();
-    CreateDescriptorSets();
     // Viewport framebuffer created on first use to avoid validation layer issues
 
     vkDeviceWaitIdle(GetDevice()->GetLogicalDevice());
@@ -171,12 +147,6 @@ void VulkanContext::Shutdown()
     
     vkDestroyDescriptorPool(GetDevice()->GetLogicalDevice(), DescriptorPool, nullptr);
     DestroySceneDescriptorSetLayout();
-    
-    VertexBuffer.reset();
-    IndexBuffer.reset();
-    Texture.reset();
-    for (auto& Buffer : FallbackUniformBuffers)
-        Buffer.reset();
 
     vkDestroyCommandPool(GetDevice()->GetLogicalDevice(), CommandPool, nullptr);
 
@@ -702,50 +672,6 @@ void VulkanContext::CreateDescriptorPool()
     GetDevice()->GetDebug().SetObjectName(VK_OBJECT_TYPE_DESCRIPTOR_POOL, DescriptorPool, "Main.DescriptorPool");
 }
 
-void VulkanContext::CreateDescriptorSets()
-{
-    std::array<VkDescriptorSetLayout, MAX_FRAMES_IN_FLIGHT> SetLayouts;
-    SetLayouts.fill(m_SceneDescriptorSetLayout);
-
-    VkDescriptorSetAllocateInfo AllocInfo {};
-    AllocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-    AllocInfo.descriptorPool = DescriptorPool;
-    AllocInfo.descriptorSetCount = MAX_FRAMES_IN_FLIGHT;
-    AllocInfo.pSetLayouts = SetLayouts.data();
-
-    const VkDevice Device = GetDevice()->GetLogicalDevice();
-    const VkResult Result = vkAllocateDescriptorSets(Device, &AllocInfo, FallbackDescriptorSets.data());
-    JE_CORE_ASSERT(Result == VK_SUCCESS, "Failed to allocate fallback descriptor sets!")
-
-    for (uint32_t Frame = 0; Frame < MAX_FRAMES_IN_FLIGHT; ++Frame)
-        GetDevice()->GetDebug().SetObjectName(VK_OBJECT_TYPE_DESCRIPTOR_SET, FallbackDescriptorSets[Frame], "Fallback.DescriptorSet[" + std::to_string(Frame) + "]");
-
-    VkDescriptorImageInfo ImageInfo {};
-    ImageInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    ImageInfo.imageView = Texture->GetImage()->GetImageView();
-    ImageInfo.sampler = Texture->GetSampler();
-
-    for (uint32_t Frame = 0; Frame < MAX_FRAMES_IN_FLIGHT; ++Frame)
-    {
-        VkDescriptorBufferInfo BufferInfo {FallbackUniformBuffers[Frame]->GetBuffer(), 0, sizeof(UniformBufferObject)};
-        VkWriteDescriptorSet Writes[2] {};
-        Writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        Writes[0].dstSet = FallbackDescriptorSets[Frame];
-        Writes[0].dstBinding = 0;
-        Writes[0].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-        Writes[0].descriptorCount = 1;
-        Writes[0].pBufferInfo = &BufferInfo;
-
-        Writes[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        Writes[1].dstSet = FallbackDescriptorSets[Frame];
-        Writes[1].dstBinding = 1;
-        Writes[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-        Writes[1].descriptorCount = 1;
-        Writes[1].pImageInfo = &ImageInfo;
-
-        vkUpdateDescriptorSets(Device, 2, Writes, 0, nullptr);
-    }
-}
 void VulkanContext::CreateDepthResources()
 {
     VkFormat DepthFormat = FindDepthFormat();

@@ -110,7 +110,6 @@ private:
     void CreateSyncObjects();
 
     void CreateDescriptorPool();
-    void CreateDescriptorSets();
 
     void CreateDepthResources();
     VkFormat FindSupportedFormat(const std::vector<VkFormat>& Candidates, VkImageTiling Tiling, VkFormatFeatureFlags Features);
@@ -139,7 +138,6 @@ private:
 
     static constexpr uint32_t MAX_FRAMES_IN_FLIGHT = 2;
     static constexpr std::size_t MAX_MESHES = 32;
-    std::array<VkDescriptorSet, MAX_FRAMES_IN_FLIGHT> FallbackDescriptorSets {};
     std::vector<VkSemaphore> ImageAvailableSemaphores;
     std::vector<VkSemaphore> RenderFinishedSemaphores;
     std::vector<VkFence> GraphicsFences;
@@ -154,23 +152,6 @@ private:
 
     bool Skip = false;
     bool FramebufferResized = false;
-
-    const std::vector<Vertex> Vertices = {{{-2.0f, -2.0f, 0.0f}, {1.0f, 0.0f, 0.0f}, {0.0f, 0.0f}},
-                                          {{2.0f, -2.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {1.0f, 0.0f}},
-                                          {{2.0f, 2.0f, 0.0f}, {0.0f, 0.0f, 1.0f}, {1.0f, 1.0f}},
-                                          {{-2.0f, 2.0f, 0.0f}, {1.0f, 1.0f, 1.0f}, {0.0f, 1.0f}},
-
-                                          {{-2.0f, -2.0f, -2.0f}, {1.0f, 0.0f, 0.0f}, {0.0f, 0.0f}},
-                                          {{2.0f, -2.0f, -2.0f}, {0.0f, 1.0f, 0.0f}, {1.0f, 0.0f}},
-                                          {{2.0f, 2.0f, -2.0f}, {0.0f, 0.0f, 1.0f}, {1.0f, 1.0f}},
-                                          {{-2.0f, 2.0f, -2.0f}, {1.0f, 1.0f, 1.0f}, {0.0f, 1.0f}}};
-
-    const std::vector<uint16_t> Indices = {0, 1, 2, 2, 3, 0, 4, 5, 6, 6, 7, 4};
-
-    std::unique_ptr<VulkanVertexBuffer> VertexBuffer;
-    std::unique_ptr<VulkanIndexBuffer> IndexBuffer;
-    std::array<std::unique_ptr<VulkanUniformBuffer>, MAX_FRAMES_IN_FLIGHT> FallbackUniformBuffers;
-    std::unique_ptr<VulkanTexture2D> Texture;
     
     std::vector<std::unique_ptr<VulkanMesh>> m_Meshes;
 
