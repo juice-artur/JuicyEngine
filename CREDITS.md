@@ -39,6 +39,10 @@
   - **Author:** Nilo AI ([NiloJoe on Sketchfab](https://sketchfab.com))
   - **License:** [Creative Commons Attribution 4.0 International (CC BY 4.0)](https://creativecommons.org)
 
+- **floor_material**
+  - **Author:** DJMaesen ([DJMaesen on Sketchfab](https://sketchfab.com/bumstrum))
+  - **License:** [Creative Commons Attribution 4.0 International (CC BY 4.0)](https://creativecommons.org)
+
 ### Third-party fonts
 - **Font Awesome Free — Copyright Fonticons, Inc.**
   - **Licensed under SIL OFL 1.1**
