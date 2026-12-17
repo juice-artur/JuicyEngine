@@ -4,7 +4,10 @@
       "mesh": {
         "asset": "../Models/fox_-_low_poly_stylized_game_asset__nilo_ai/scene.gltf"
       },
-      "name": "scene",
+      "name": "Rotated Fox",
+      "script": {
+        "type": "game.rotate"
+      },
       "transform": [
         1.0,
         0.0,
@@ -18,7 +21,7 @@
         0.0,
         1.0,
         0.0,
-        4.365062713623047,
+        -0.06922709941864014,
         -1.0875952243804932,
         0.0,
         1.0
@@ -29,107 +32,7 @@
       "mesh": {
         "asset": "../Models/fox_-_low_poly_stylized_game_asset__nilo_ai/scene.gltf"
       },
-      "name": "scene Copy",
-      "transform": [
-        1.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        1.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        1.0,
-        0.0,
-        1.5550802946090698,
-        -2.7548842430114746,
-        0.0,
-        1.0
-      ],
-      "uuid": "9d260d51-82b1-4ac6-8b49-7a4ba4c51b5d"
-    },
-    {
-      "mesh": {
-        "asset": "../Models/fox_-_low_poly_stylized_game_asset__nilo_ai/scene.gltf"
-      },
-      "name": "scene Copy Copy",
-      "transform": [
-        1.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        1.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        1.0,
-        0.0,
-        0.3441365361213684,
-        0.31338387727737427,
-        0.0,
-        1.0
-      ],
-      "uuid": "8d91b3e1-7ad4-4854-b75e-4e06a4380c5e"
-    },
-    {
-      "mesh": {
-        "asset": "../Models/fox_-_low_poly_stylized_game_asset__nilo_ai/scene.gltf"
-      },
-      "name": "scene Copy Copy Copy",
-      "transform": [
-        1.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        1.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        1.0,
-        0.0,
-        3.2074975967407227,
-        -1.0875952243804932,
-        0.0,
-        1.0
-      ],
-      "uuid": "36edaac5-3442-4475-a055-18e4575503b3"
-    },
-    {
-      "mesh": {
-        "asset": "../Models/fox_-_low_poly_stylized_game_asset__nilo_ai/scene.gltf"
-      },
-      "name": "scene Copy Copy Copy Copy",
-      "transform": [
-        1.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        1.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        1.0,
-        0.0,
-        1.249009132385254,
-        -1.0875952243804932,
-        0.0,
-        1.0
-      ],
-      "uuid": "133b3f0f-94bd-479b-9cb4-108049a778b1"
-    },
-    {
-      "mesh": {
-        "asset": "../Models/fox_-_low_poly_stylized_game_asset__nilo_ai/scene.gltf"
-      },
-      "name": "scene Copy Copy Copy Copy Copy",
+      "name": "NormalFox",
       "transform": [
         1.0,
         0.0,
@@ -154,32 +57,10 @@
       "mesh": {
         "asset": "../Models/fox_-_low_poly_stylized_game_asset__nilo_ai/scene.gltf"
       },
-      "name": "scene Copy Copy Copy Copy Copy Copy",
-      "transform": [
-        1.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        1.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        1.0,
-        0.0,
-        -3.360183000564575,
-        -1.0875952243804932,
-        0.0,
-        1.0
-      ],
-      "uuid": "592354c4-1ce1-43a6-9c98-4231f6798b51"
-    },
-    {
-      "mesh": {
-        "asset": "../Models/fox_-_low_poly_stylized_game_asset__nilo_ai/scene.gltf"
+      "name": "Rotated Fox 2",
+      "script": {
+        "type": "game.rotate"
       },
-      "name": "scene Copy Copy Copy Copy Copy Copy Copy",
       "transform": [
         1.0,
         0.0,
@@ -193,8 +74,8 @@
         0.0,
         1.0,
         0.0,
-        5.076278209686279,
-        -1.0875952243804932,
+        -1.5597671270370483,
+        1.1977410316467285,
         0.0,
         1.0
       ],
@@ -204,226 +85,26 @@
       "mesh": {
         "asset": "../Models/fox_-_low_poly_stylized_game_asset__nilo_ai/scene.gltf"
       },
-      "name": "scene Copy Copy Copy Copy Copy Copy Copy Copy",
+      "name": "Fox with crean",
       "transform": [
-        1.0,
+        -4.371138473402425e-08,
+        0.9999999403953552,
         0.0,
         0.0,
+        -0.9998050928115845,
+        -4.3702868879336165e-08,
+        1.8188563899457222e-06,
         0.0,
+        1.8189476804764126e-06,
+        7.950872626298969e-14,
+        0.9998551607131958,
         0.0,
-        1.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        1.0,
-        0.0,
-        1.5550802946090698,
-        0.6840442419052124,
-        0.0,
-        1.0
-      ],
-      "uuid": "aa890a75-99bd-4bef-8952-c0912f677e50"
-    },
-    {
-      "mesh": {
-        "asset": "../Models/fox_-_low_poly_stylized_game_asset__nilo_ai/scene.gltf"
-      },
-      "name": "scene Copy Copy Copy Copy Copy Copy Copy Copy Copy",
-      "transform": [
-        1.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        1.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        1.0,
-        0.0,
-        1.5550802946090698,
-        -4.307384014129639,
-        0.0,
-        1.0
-      ],
-      "uuid": "09058aeb-83df-43f6-acf9-c42779ee2ce1"
-    },
-    {
-      "mesh": {
-        "asset": "../Models/fox_-_low_poly_stylized_game_asset__nilo_ai/scene.gltf"
-      },
-      "name": "scene Copy Copy Copy Copy Copy Copy Copy Copy Copy Copy",
-      "transform": [
-        1.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        1.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        1.0,
-        0.0,
-        -4.571602821350098,
+        -1.8157508373260498,
         -1.0875952243804932,
-        0.0,
+        -1.7143572568893433,
         1.0
       ],
       "uuid": "b09b6c9e-30ec-40dd-901b-c98ccaafbe83"
-    },
-    {
-      "mesh": {
-        "asset": "../Models/fox_-_low_poly_stylized_game_asset__nilo_ai/scene.gltf"
-      },
-      "name": "scene Copy Copy Copy Copy Copy Copy Copy Copy Copy Copy Copy",
-      "transform": [
-        1.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        1.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        1.0,
-        0.0,
-        3.26816725730896,
-        0.24613142013549805,
-        0.0,
-        1.0
-      ],
-      "uuid": "2985db79-412f-48b7-b8d0-125fe763f78d"
-    },
-    {
-      "mesh": {
-        "asset": "../Models/fox_-_low_poly_stylized_game_asset__nilo_ai/scene.gltf"
-      },
-      "name": "scene Copy Copy Copy Copy Copy Copy Copy Copy Copy Copy Copy Copy",
-      "transform": [
-        1.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        1.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        1.0,
-        0.0,
-        3.7090811729431152,
-        -3.1644976139068604,
-        0.0,
-        1.0
-      ],
-      "uuid": "474bb680-35e3-4f8b-a2ff-e0615d098c1f"
-    },
-    {
-      "mesh": {
-        "asset": "../Models/fox_-_low_poly_stylized_game_asset__nilo_ai/scene.gltf"
-      },
-      "name": "scene Copy Copy Copy Copy Copy Copy Copy Copy Copy Copy Copy Copy Copy",
-      "transform": [
-        1.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        1.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        1.0,
-        0.0,
-        -2.5571365356445312,
-        -1.0875952243804932,
-        0.0,
-        1.0
-      ],
-      "uuid": "5c2870b2-7c32-4f93-8154-7d134fc3e12b"
-    },
-    {
-      "mesh": {
-        "asset": "../Models/fox_-_low_poly_stylized_game_asset__nilo_ai/scene.gltf"
-      },
-      "name": "scene Copy Copy Copy Copy Copy Copy Copy Copy Copy Copy Copy Copy Copy Copy",
-      "transform": [
-        1.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        1.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        1.0,
-        0.0,
-        -2.0170857906341553,
-        -3.780600070953369,
-        0.0,
-        1.0
-      ],
-      "uuid": "257e2e00-15b2-49c4-97ba-156e5a9bfbeb"
-    },
-    {
-      "mesh": {
-        "asset": "../Models/fox_-_low_poly_stylized_game_asset__nilo_ai/scene.gltf"
-      },
-      "name": "scene Copy Copy Copy Copy Copy Copy Copy Copy Copy Copy Copy Copy Copy Copy Copy",
-      "transform": [
-        1.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        1.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        1.0,
-        0.0,
-        -0.6679527759552002,
-        -3.492760181427002,
-        0.0,
-        1.0
-      ],
-      "uuid": "0c0b7d82-8993-4d15-a239-a38c6b4b3e2a"
-    },
-    {
-      "mesh": {
-        "asset": "../Models/fox_-_low_poly_stylized_game_asset__nilo_ai/scene.gltf"
-      },
-      "name": "scene Copy Copy Copy Copy Copy Copy Copy Copy Copy Copy Copy Copy Copy Copy Copy Copy",
-      "transform": [
-        1.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        1.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        1.0,
-        0.0,
-        -1.515615701675415,
-        -1.0875952243804932,
-        0.0,
-        1.0
-      ],
-      "uuid": "f88668f6-4b87-4709-9c02-9596b64988b7"
     }
   ],
   "version": 1
