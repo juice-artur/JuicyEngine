@@ -15,6 +15,6 @@ public:
     }
 
 private:
-    float m_Speed = 1.0f;
+    float m_Speed = 25.0f;
 };
 }

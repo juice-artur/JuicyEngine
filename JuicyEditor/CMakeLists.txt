@@ -22,6 +22,14 @@ set_target_properties(JuicyEditor PROPERTIES
     VS_DEBUGGER_WORKING_DIRECTORY "$<TARGET_FILE_DIR:JuicyEditor>"
 )
 
+add_custom_command(TARGET JuicyEditor POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${CMAKE_SOURCE_DIR}/Sandbox/Assets"
+            "$<TARGET_FILE_DIR:JuicyEditor>/Assets"
+        VERBATIM
+        COMMENT "Copying game assets to $<TARGET_FILE_DIR:JuicyEditor>/Assets"
+)
+
 juicy_copy_engine_assets(JuicyEditor)
 
 if(WIN32 AND TARGET SDL3::SDL3)
