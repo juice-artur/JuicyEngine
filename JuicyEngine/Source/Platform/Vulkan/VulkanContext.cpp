@@ -83,7 +83,6 @@ void VulkanContext::Init(void* Window)
 
     ShadowMapRT = std::make_unique<VulkanRenderTarget>(*this, ShadowMapInfo);
     CreateShadowMapGraphicsPipeline();
-    CreateShadowMapGraphicsPipeline();
 
     CreateSyncObjects();
 
