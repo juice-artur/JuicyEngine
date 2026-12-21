@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Scripting/Script.h"
+#include "Scripting/ScriptAPI.h"
 
 namespace GameScripts
 {
@@ -12,6 +13,10 @@ public:
     void OnUpdate(float deltaTime) noexcept override
     {
         RotateY(m_Speed * deltaTime);
+
+        JuicyEngine::Scripting::Transform transform{};
+        if (!GetComponent(transform))
+            return;
     }
 
 private:

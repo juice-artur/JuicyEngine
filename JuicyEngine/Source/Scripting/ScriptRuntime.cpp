@@ -21,6 +21,8 @@
 #include <dlfcn.h>
 #endif
 #include <chrono>
+#include <glm/gtc/type_ptr.hpp>
+#include <cstring>
 
 namespace JuicyEngine
 {
@@ -274,12 +276,104 @@ const std::vector<ScriptInfo>& ScriptRuntime::GetTypes() const noexcept
     return m_Current ? m_Current->Types : empty;
 }
 
+static bool HostHasComponent(void* context, EntityHandle handle,
+                             ScriptComponentKind kind) noexcept
+{
+    auto& scene = *static_cast<Scene*>(context);
+    const auto entity = static_cast<entt::entity>(handle);
+    switch (kind)
+    {
+    case ScriptComponentKind::Transform:
+        return scene.HasComponent<TransformComponent>(entity);
+    case ScriptComponentKind::Tag:
+        return scene.HasComponent<TagComponent>(entity);
+    }
+    return false;
+}
+
+static bool HostGetTransform(void* context, EntityHandle handle,
+                             Transform* out) noexcept
+{
+    if (!out)
+        return false;
+
+    auto& scene = *static_cast<Scene*>(context);
+    const auto entity = static_cast<entt::entity>(handle);
+    const auto* transform = scene.TryGetComponent<TransformComponent>(entity);
+    if (!transform)
+        return false;
+
+    std::memcpy(out->Matrix, glm::value_ptr(transform->Matrix), sizeof(out->Matrix));
+    return true;
+}
+
+static bool HostSetTransform(void* context, EntityHandle handle,
+                             const Transform* value) noexcept
+{
+    if (!value)
+        return false;
+
+    auto& scene = *static_cast<Scene*>(context);
+    const auto entity = static_cast<entt::entity>(handle);
+    auto* transform = scene.TryGetComponent<TransformComponent>(entity);
+    if (!transform)
+        return false;
+
+    std::memcpy(glm::value_ptr(transform->Matrix), value->Matrix,
+                sizeof(value->Matrix));
+    return true;
+}
+
+static bool HostGetTag(void* context, EntityHandle handle,
+                       char* out, std::uint32_t outSize) noexcept
+{
+    if (!out || outSize == 0)
+        return false;
+
+    auto& scene = *static_cast<Scene*>(context);
+    const auto entity = static_cast<entt::entity>(handle);
+    const auto* tag = scene.TryGetComponent<TagComponent>(entity);
+    if (!tag)
+        return false;
+
+    std::strncpy(out, tag->Name.c_str(), outSize - 1);
+    out[outSize - 1] = '\0';
+    return true;
+}
+
+static bool HostSetTag(void* context, EntityHandle handle,
+                       const char* value) noexcept
+{
+    if (!value)
+        return false;
+
+    auto& scene = *static_cast<Scene*>(context);
+    const auto entity = static_cast<entt::entity>(handle);
+    auto* tag = scene.TryGetComponent<TagComponent>(entity);
+    if (!tag)
+        return false;
+
+    tag->Name = value;
+    return true;
+}
+
+
+
 void ScriptRuntime::Update(Scene& scene, float deltaTime)
 {
     if (!m_Current)
         return;
 
-    const HostAPI host{&scene, RotateLocalY};
+    const HostAPI host {   
+         &scene,
+        RotateLocalY,
+        HostHasComponent,
+        HostGetTransform,
+        HostSetTransform,
+        HostGetTag,
+        HostSetTag
+    };
+
     for (const auto& binding : m_Current->Bindings)
     {
         const auto* component = scene.TryGetComponent<ScriptComponent>(binding.Entity);

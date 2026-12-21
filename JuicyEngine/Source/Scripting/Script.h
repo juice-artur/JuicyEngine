@@ -4,9 +4,34 @@
 
 namespace JuicyEngine::Scripting
 {
+template<typename T>
+struct ScriptComponentAccess;
+
 class Script
 {
 public:
+    template<typename T>
+    bool GetComponent(T& out, EntityHandle entity = InvalidEntity) const noexcept
+    {
+        return ScriptComponentAccess<T>::Get(
+            m_Host, entity == InvalidEntity ? m_Entity : entity, out);
+    }
+
+    template<typename T>
+    bool SetComponent(const T& value, EntityHandle entity = InvalidEntity) const noexcept
+    {
+        return ScriptComponentAccess<T>::Set(
+            m_Host, entity == InvalidEntity ? m_Entity : entity, value);
+    }
+
+    bool HasComponent(ScriptComponentKind kind,
+                      EntityHandle entity = InvalidEntity) const noexcept
+    {
+        const auto target = entity == InvalidEntity ? m_Entity : entity;
+        return m_Host.HasComponent &&
+               m_Host.HasComponent(m_Host.Context, target, kind);
+    }
+
     Script() noexcept = default;
     virtual ~Script() noexcept = default;
 
@@ -38,5 +63,18 @@ private:
 
     HostAPI m_Host{};
     EntityHandle m_Entity{};
+};
+
+template<>
+struct ScriptComponentAccess<Transform>
+{
+    static bool Get(const HostAPI& host, EntityHandle entity, Transform& out) noexcept
+    {
+        return host.GetTransform && host.GetTransform(host.Context, entity, &out);
+    }
+    static bool Set(const HostAPI& host, EntityHandle entity, const Transform& value) noexcept
+    {
+        return host.SetTransform && host.SetTransform(host.Context, entity, &value);
+    }
 };
 }

@@ -6,11 +6,33 @@ namespace JuicyEngine::Scripting
 {
 inline constexpr std::uint32_t ABIVersion = 1;
 using EntityHandle = std::uint32_t;
+inline constexpr EntityHandle InvalidEntity = ~EntityHandle{0};
+
+enum class ScriptComponentKind : std::uint32_t
+{
+    Transform = 0,
+    Tag       = 1,
+};
+
+struct Transform
+{
+    float Matrix[16];
+};
 
 struct HostAPI
 {
     void* Context;
     void (*RotateLocalY)(void* context, EntityHandle entity, float radians) noexcept;
+    bool (*HasComponent)(void* context, EntityHandle entity,
+                         ScriptComponentKind kind) noexcept;
+    bool (*GetTransform)(void* context, EntityHandle entity,
+                         Transform* out) noexcept;
+    bool (*SetTransform)(void* context, EntityHandle entity,
+                         const Transform* value) noexcept;
+    bool (*GetTag)(void* context, EntityHandle entity,
+                   char* out, std::uint32_t outSize) noexcept;
+    bool (*SetTag)(void* context, EntityHandle entity,
+                   const char* value) noexcept;
 };
 
 struct ScriptType
