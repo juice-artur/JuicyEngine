@@ -29,8 +29,9 @@ namespace
 constexpr uint32_t ViewportLightSpaceOffset = 16;
 }
 VulkanContext::VulkanContext()
-    : SwapChain(*this), ViewportGraphicsPipeline(*this), ShadowGraphicsPipeline(*this), PresentationPipeline(*this),
-      RenderPass(std::make_shared<VulkanRenderPass>(*this))
+    : SwapChain(*this), ViewportGraphicsPipeline(*this), PresentationPipeline(*this), RenderPass(std::make_shared<VulkanRenderPass>(*this)),
+     ShadowGraphicsPipeline(*this)
+     
 {
 }
 
