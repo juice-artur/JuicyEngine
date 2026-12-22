@@ -24,14 +24,10 @@
 
 namespace JuicyEngine
 {
-namespace
-{
-constexpr uint32_t ViewportLightSpaceOffset = 16;
-}
 VulkanContext::VulkanContext()
-    : SwapChain(*this), ViewportGraphicsPipeline(*this), PresentationPipeline(*this), RenderPass(std::make_shared<VulkanRenderPass>(*this)),
-     ShadowGraphicsPipeline(*this),
-     m_MeshLibrary(*this)
+    : SwapChain(*this), PresentationPipeline(*this), RenderPass(std::make_shared<VulkanRenderPass>(*this)),
+     m_MeshLibrary(*this),
+     m_Renderer3D(*this, m_MeshLibrary)
      
 {
 }
@@ -66,32 +62,13 @@ void VulkanContext::Init(void* Window)
     for (uint32_t i = 0; i < CommandBuffers.size(); ++i)
         CommandBuffers[i].Init(*GetDevice(), CommandPool, "Main.CommandBuffer[" + std::to_string(i) + "]");
 
-    CreateSceneDescriptorSetLayout();
-
-    CreateViewportGraphicsPipeline();
-    CreateShadowDescriptorSetLayout();
-
-    VulkanRenderTarget::CreateInfo ShadowMapInfo {};
-    ShadowMapInfo.Width = 2048;
-    ShadowMapInfo.Height = 2048;
-    ShadowMapInfo.ColorFormat = VK_FORMAT_UNDEFINED;
-    ShadowMapInfo.DepthFormat = VK_FORMAT_D32_SFLOAT;
-    ShadowMapInfo.ExtraDepthUsage = VK_IMAGE_USAGE_SAMPLED_BIT;
-    ShadowMapInfo.ShadowSampler = true;
-    ShadowMapInfo.DepthFinalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
-    ShadowMapInfo.CreateImGuiDescriptor = false;
-    ShadowMapInfo.ImGuiLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-    ShadowMapInfo.DebugName = "ShadowMap";
-
-    ShadowMapRT = std::make_unique<VulkanRenderTarget>(*this, ShadowMapInfo);
-    CreateShadowMapGraphicsPipeline();
+    m_Renderer3D.Init(MAX_FRAMES_IN_FLIGHT);
 
     CreateSyncObjects();
-
     CreateDescriptorPool();
 
-    m_MeshLibrary.Init(DescriptorPool, m_SceneDescriptorSetLayout,
-                   ShadowDescriptorSetLayout, MAX_FRAMES_IN_FLIGHT);
+    m_MeshLibrary.Init(DescriptorPool, m_Renderer3D.GetSceneSetLayout(),
+                       m_Renderer3D.GetShadowSetLayout(), MAX_FRAMES_IN_FLIGHT);
 
 
     vkDeviceWaitIdle(GetDevice()->GetLogicalDevice());
@@ -166,15 +143,10 @@ void VulkanContext::Shutdown()
 {
     vkDeviceWaitIdle(GetDevice()->GetLogicalDevice());
 
-    ShadowGraphicsPipeline.Shutdown();
-    ShadowMapRT.reset();
-
-    ViewportGraphicsPipeline.Shutdown();
     m_MeshLibrary.Shutdown();
+    m_Renderer3D.Shutdown();
 
     vkDestroyDescriptorPool(GetDevice()->GetLogicalDevice(), DescriptorPool, nullptr);
-    DestroySceneDescriptorSetLayout();
-    DestroyShadowDescriptorSetLayout();
     vkDestroyCommandPool(GetDevice()->GetLogicalDevice(), CommandPool, nullptr);
 
     for (auto Semaphore : ImageAvailableSemaphores)
@@ -272,13 +244,8 @@ void VulkanContext::Draw()
     const glm::mat4 LightProj = glm::ortho(-OrthoSize, OrthoSize, -OrthoSize, OrthoSize, 0.1f, 50.0f);
     const glm::mat4 LightSpace = LightProj * LightView;
 
-    for (std::size_t i = 0; i < m_MeshLibrary.SlotCount(); ++i)
-    {
-        auto* Mesh = m_MeshLibrary.TryGetRenderMesh(static_cast<MeshLibrary::MeshHandle>(i));
-        if (!Mesh) continue;
-        Mesh->UpdateUniforms(CurrentSyncIndex, View, Proj);
-        Mesh->UpdateShadowUniforms(CurrentSyncIndex, LightSpace);
-    }
+
+    m_Renderer3D.UpdateUniforms(CurrentSyncIndex, View, Proj, LightSpace);
 
     RecordCommandBuffer(CommandBuffers[CurrentSyncIndex], LightSpace);
     vkResetFences(GetDevice()->GetLogicalDevice(), 1, &GraphicsFences[CurrentSyncIndex]);
@@ -311,65 +278,6 @@ VkCommandPool VulkanContext::GetCommandPool() const
 }
 
 VulkanContext::~VulkanContext() {}
-
-void VulkanContext::CreateViewportGraphicsPipeline()
-{
-    if (!m_ViewportRT)
-        return;
-
-    GraphicsPipelineDesc Desc {};
-    Desc.DebugName = "Viewport.GraphicsPipeline";
-    Desc.ShaderStages = {
-        {ShaderStage::Vertex, "Assets/Shaders/vert.spv"},
-        {ShaderStage::Fragment, "Assets/Shaders/frag_viewport.spv"},
-    };
-    Desc.ColorAttachmentCount = 2;
-    Desc.PushConstants = {{ShaderStage::Fragment, 0, static_cast<uint32_t>(sizeof(uint32_t))},
-                          {ShaderStage::Vertex, ViewportLightSpaceOffset, static_cast<uint32_t>(sizeof(glm::mat4))}};
-
-    Desc.VertexBindings = {{.Binding = 0, .Stride = sizeof(Vertex), .InputRate = VertexInputRate::Vertex}};
-
-    Desc.VertexAttributes = {
-        {.Location = 0, .Binding = 0, .Format = VertexFormat::Float3, .Offset = offsetof(Vertex, Position)},
-        {.Location = 1, .Binding = 0, .Format = VertexFormat::Float3, .Offset = offsetof(Vertex, Color)},
-        {.Location = 2, .Binding = 0, .Format = VertexFormat::Float2, .Offset = offsetof(Vertex, TexCoord)},
-    };
-
-    ViewportGraphicsPipeline.Create(Desc, m_ViewportRT->GetRenderPass(), m_SceneDescriptorSetLayout);
-}
-
-void VulkanContext::CreateShadowMapGraphicsPipeline()
-{
-    if (!ShadowMapRT)
-    {
-        return;
-    }
-
-    GraphicsPipelineDesc Desc {};
-    Desc.DebugName = "ShadowMap.GraphicsPipeline";
-
-    Desc.ColorAttachmentCount = 0;
-
-    Desc.ShaderStages = {
-        {ShaderStage::Vertex, "Assets/Shaders/simpleDepthShader.vert.spv"},
-        {ShaderStage::Fragment, "Assets/Shaders/simpleDepthShader.frag.spv"},
-    };
-
-    Desc.VertexBindings = {{.Binding = 0, .Stride = sizeof(Vertex), .InputRate = VertexInputRate::Vertex}};
-
-    Desc.VertexAttributes = {
-        {.Location = 0, .Binding = 0, .Format = VertexFormat::Float3, .Offset = offsetof(Vertex, Position)},
-        {.Location = 1, .Binding = 0, .Format = VertexFormat::Float3, .Offset = offsetof(Vertex, Color)},
-        {.Location = 2, .Binding = 0, .Format = VertexFormat::Float2, .Offset = offsetof(Vertex, TexCoord)},
-    };
-
-    Desc.Constant = 1.25;
-    Desc.Slope = 1.75;
-    Desc.Clamp = 0.0;
-    Desc.DepthBiasEnable = true;
-
-    ShadowGraphicsPipeline.Create(Desc, ShadowMapRT->GetRenderPass(), ShadowDescriptorSetLayout);
-}
 
 void VulkanContext::CreatePresentationPipeline()
 {
@@ -466,74 +374,8 @@ void VulkanContext::RecordCommandBuffer(VulkanRenderCommandBuffer& CB, const glm
 {
     CB.Begin();
 
-    if (ShadowMapRT)
-    {
+    m_Renderer3D.RecordShadowPass(CB, CurrentSyncIndex);
 
-        ScopedGpuLabel Label(CB, "Shadow.Pass");
-
-        VkRenderPassBeginInfo ShadowMapBeginInfo {};
-        ShadowMapBeginInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
-        ShadowMapBeginInfo.renderPass = ShadowMapRT->GetRenderPass();
-        ShadowMapBeginInfo.framebuffer = ShadowMapRT->GetFramebuffer();
-        ShadowMapBeginInfo.renderArea.offset = {0, 0};
-        ShadowMapBeginInfo.renderArea.extent = ShadowMapRT->GetExtent();
-        ;
-
-        std::array<VkClearValue, 1> ShadowMapClearValues {};
-        ShadowMapClearValues[0].depthStencil = {1.0f, 0};
-        ShadowMapBeginInfo.clearValueCount = static_cast<uint32_t>(ShadowMapClearValues.size());
-        ShadowMapBeginInfo.pClearValues = ShadowMapClearValues.data();
-
-        vkCmdBeginRenderPass(CB.GetCommandBuffer(), &ShadowMapBeginInfo, VK_SUBPASS_CONTENTS_INLINE);
-
-        VkViewport VP {};
-        VP.x = 0.0f;
-        VP.y = 0.0f;
-        VP.width = static_cast<float>(ShadowMapRT->GetExtent().width);
-        VP.height = static_cast<float>(ShadowMapRT->GetExtent().height);
-        VP.minDepth = 0.0f;
-        VP.maxDepth = 1.0f;
-        vkCmdSetViewport(CB.GetCommandBuffer(), 0, 1, &VP);
-
-        VkRect2D ScissorVP {.offset = {0, 0}, .extent = ShadowMapRT->GetExtent()};
-        vkCmdSetScissor(CB.GetCommandBuffer(), 0, 1, &ScissorVP);
-
-        const VkCommandBuffer Cmd = CB.GetCommandBuffer();
-        const VkPipelineLayout Layout = ShadowGraphicsPipeline.GetPipelineLayout();
-        ShadowGraphicsPipeline.Bind(Cmd);
-
-        const auto DrawMesh = [Cmd, Layout](VkBuffer Vertex,
-                                            VkBuffer Index,
-                                            VkIndexType IndexType,
-                                            uint32_t IndexCount,
-                                            VkDescriptorSet Set,
-                                            uint32_t ObjectID)
-        {
-            UNUSED(ObjectID);
-            const VkDeviceSize Offset = 0;
-            vkCmdBindVertexBuffers(Cmd, 0, 1, &Vertex, &Offset);
-            vkCmdBindIndexBuffer(Cmd, Index, 0, IndexType);
-            vkCmdBindDescriptorSets(Cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, Layout, 0, 1, &Set, 0, nullptr);
-            vkCmdDrawIndexed(Cmd, IndexCount, 1, 0, 0, 0);
-        };
-
-        for (std::size_t i = 0; i < m_MeshLibrary.SlotCount(); ++i)
-        {
-            auto* Mesh = m_MeshLibrary.TryGetRenderMesh(static_cast<MeshLibrary::MeshHandle>(i));
-            if (!Mesh) 
-                continue;
-   
-
-            DrawMesh(Mesh->GetVertexBuffer(),
-                     Mesh->GetIndexBuffer(),
-                     Mesh->GetIndexType(),
-                     Mesh->GetIndexCount(),
-                     Mesh->GetShadowDescriptorSet(CurrentSyncIndex),
-                     static_cast<uint32_t>(i + 1));
-        }
-
-        vkCmdEndRenderPass(CB.GetCommandBuffer());
-    }
     if (m_ViewportRT)
     {
         ScopedGpuLabel Label(CB, "Viewport.Pass");
@@ -568,46 +410,7 @@ void VulkanContext::RecordCommandBuffer(VulkanRenderCommandBuffer& CB, const glm
         VkRect2D ScissorVP {.offset = {0, 0}, .extent = VPExtent};
         vkCmdSetScissor(CB.GetCommandBuffer(), 0, 1, &ScissorVP);
 
-        const VkCommandBuffer Cmd = CB.GetCommandBuffer();
-        const VkPipelineLayout Layout = ViewportGraphicsPipeline.GetPipelineLayout();
-        ViewportGraphicsPipeline.Bind(Cmd);
-
-        const auto DrawMesh = [Cmd, Layout](VkBuffer Vertex,
-                                            VkBuffer Index,
-                                            VkIndexType IndexType,
-                                            uint32_t IndexCount,
-                                            VkDescriptorSet Set,
-                                            uint32_t ObjectID,
-                                            const glm::mat4& LightSpace)
-        {
-            const VkDeviceSize Offset = 0;
-            vkCmdBindVertexBuffers(Cmd, 0, 1, &Vertex, &Offset);
-            vkCmdBindIndexBuffer(Cmd, Index, 0, IndexType);
-            vkCmdBindDescriptorSets(Cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, Layout, 0, 1, &Set, 0, nullptr);
-            vkCmdPushConstants(Cmd, Layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(uint32_t), &ObjectID);
-            vkCmdPushConstants(Cmd,
-                               Layout,
-                               VK_SHADER_STAGE_VERTEX_BIT,
-                               ViewportLightSpaceOffset,
-                               static_cast<uint32_t>(sizeof(glm::mat4)),
-                               &LightSpace);
-            vkCmdDrawIndexed(Cmd, IndexCount, 1, 0, 0, 0);
-        };
-
-        for (std::size_t i = 0; i < m_MeshLibrary.SlotCount(); ++i)
-        {
-            auto* Mesh = m_MeshLibrary.TryGetRenderMesh(static_cast<MeshLibrary::MeshHandle>(i));
-            if (!Mesh)
-                continue;
-
-            DrawMesh(Mesh->GetVertexBuffer(),
-                     Mesh->GetIndexBuffer(),
-                     Mesh->GetIndexType(),
-                     Mesh->GetIndexCount(),
-                     Mesh->GetDescriptorSet(CurrentSyncIndex),
-                     static_cast<uint32_t>(i + 1),
-                     LightSpace);
-        }
+        m_Renderer3D.RecordMeshes(CB, *m_ViewportRT, CurrentSyncIndex, LightSpace);
 
         vkCmdEndRenderPass(CB.GetCommandBuffer());
     }
@@ -758,7 +561,7 @@ void VulkanContext::RecreateSwapChain()
     for (auto Fence : GraphicsFences)
         vkDestroyFence(GetDevice()->GetLogicalDevice(), Fence, nullptr);
 
-    ViewportGraphicsPipeline.Shutdown();
+    m_Renderer3D.DestroyViewportPipeline();
     RenderPass->Shutdown();
     DestroyImGuiFramebuffers();
     SwapChain.Shutdown();
@@ -770,14 +573,13 @@ void VulkanContext::RecreateSwapChain()
     CreateDepthResources();
     RenderPass->CreateRenderPass(SwapChain.GetFormat(), SwapChain.GetSwapChainImageViews(), SwapChain.GetExtent());
     CreateImGuiFramebuffers();
-    CreateViewportGraphicsPipeline();
+    m_Renderer3D.CreateViewportPipeline(*m_ViewportRT);
     CreateSyncObjects();
 
     if (GetPresentationMode() == PresentationMode::GameWindow)
     {
         CreatePresentationPipeline();
 
-        ViewportGraphicsPipeline.Shutdown();
         DestroyViewportFramebuffer();
 
         const VkExtent2D Extent = SwapChain.GetExtent();
@@ -874,6 +676,7 @@ uint64_t VulkanContext::GetTextureID() const
 void VulkanContext::DestroyViewportFramebuffer()
 {
     m_PickingValid = false;
+    m_Renderer3D.DestroyViewportPipeline();
     m_ViewportRT.reset();
 }
 
@@ -887,8 +690,7 @@ void VulkanContext::ResizeViewportFramebuffer(uint32_t Width, uint32_t Height)
     m_PickingValid = false;
     vkDeviceWaitIdle(GetDevice()->GetLogicalDevice());
 
-    ViewportGraphicsPipeline.Shutdown();
-
+    m_Renderer3D.DestroyViewportPipeline();
     const bool IsEditor = GetPresentationMode() == PresentationMode::EditorViewport;
 
     VulkanRenderTarget::CreateInfo Info {};
@@ -903,8 +705,7 @@ void VulkanContext::ResizeViewportFramebuffer(uint32_t Width, uint32_t Height)
     Info.DebugName = IsEditor ? "Viewport" : "GameVieport";
     m_ViewportRT = std::make_unique<VulkanRenderTarget>(*this, Info);
 
-    CreateViewportGraphicsPipeline();
-
+    m_Renderer3D.CreateViewportPipeline(*m_ViewportRT);
     if (GetPresentationMode() == PresentationMode::GameWindow)
         UpdatePresentationDescriptor();
 }
@@ -1014,77 +815,6 @@ int32_t VulkanContext::PickObject(int32_t X, int32_t Y)
     return static_cast<int32_t>(MeshIndex);
 }
 
-void VulkanContext::CreateSceneDescriptorSetLayout()
-{
-    VkDescriptorSetLayoutBinding UboLayoutBinding {};
-    UboLayoutBinding.binding = 0;
-    UboLayoutBinding.descriptorCount = 1;
-    UboLayoutBinding.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-    UboLayoutBinding.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
-
-    VkDescriptorSetLayoutBinding SamplerLayoutBinding {};
-    SamplerLayoutBinding.binding = 1;
-    SamplerLayoutBinding.descriptorCount = 1;
-    SamplerLayoutBinding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    SamplerLayoutBinding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
-
-    VkDescriptorSetLayoutBinding ShadowMapBinding {};
-    ShadowMapBinding.binding = 2;
-    ShadowMapBinding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    ShadowMapBinding.descriptorCount = 1;
-    ShadowMapBinding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
-
-    std::array<VkDescriptorSetLayoutBinding, 3> Bindings = {UboLayoutBinding, SamplerLayoutBinding, ShadowMapBinding};
-
-    VkDescriptorSetLayoutCreateInfo LayoutInfo {};
-    LayoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-    LayoutInfo.bindingCount = static_cast<uint32_t>(Bindings.size());
-    LayoutInfo.pBindings = Bindings.data();
-
-    auto Result =
-        vkCreateDescriptorSetLayout(GetDevice()->GetLogicalDevice(), &LayoutInfo, nullptr, &m_SceneDescriptorSetLayout);
-    JE_CORE_ASSERT(Result == VK_SUCCESS, "Failed to create scene descriptor set layout!")
-    GetDevice()->GetDebug().SetObjectName(
-        VK_OBJECT_TYPE_DESCRIPTOR_SET_LAYOUT, m_SceneDescriptorSetLayout, "Scene.DescriptorSetLayout");
-}
-
-void VulkanContext::DestroySceneDescriptorSetLayout()
-{
-    if (m_SceneDescriptorSetLayout != VK_NULL_HANDLE)
-    {
-        vkDestroyDescriptorSetLayout(GetDevice()->GetLogicalDevice(), m_SceneDescriptorSetLayout, nullptr);
-        m_SceneDescriptorSetLayout = VK_NULL_HANDLE;
-    }
-}
-
-void VulkanContext::CreateShadowDescriptorSetLayout()
-{
-    VkDescriptorSetLayoutBinding Ubo {};
-    Ubo.binding = 0;
-    Ubo.descriptorCount = 1;
-    Ubo.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-    Ubo.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
-
-    VkDescriptorSetLayoutCreateInfo LayoutInfo {};
-    LayoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-    LayoutInfo.bindingCount = 1;
-    LayoutInfo.pBindings = &Ubo;
-
-    auto Result =
-        vkCreateDescriptorSetLayout(GetDevice()->GetLogicalDevice(), &LayoutInfo, nullptr, &ShadowDescriptorSetLayout);
-    JE_CORE_ASSERT(Result == VK_SUCCESS, "Failed to create shadow descriptor set layout!")
-
-    GetDevice()->GetDebug().SetObjectName(
-        VK_OBJECT_TYPE_DESCRIPTOR_SET_LAYOUT, ShadowDescriptorSetLayout, "Shadow.DescriptorSetLayout");
-}
-void VulkanContext::DestroyShadowDescriptorSetLayout()
-{
-    if (ShadowDescriptorSetLayout != VK_NULL_HANDLE)
-    {
-        vkDestroyDescriptorSetLayout(GetDevice()->GetLogicalDevice(), ShadowDescriptorSetLayout, nullptr);
-        ShadowDescriptorSetLayout = VK_NULL_HANDLE;
-    }
-}
 
 void VulkanContext::SetPresentationMode(PresentationMode Mode)
 {
@@ -1215,15 +945,9 @@ void VulkanContext::DestroyPresentationResources()
     PresentationSetLayout = VK_NULL_HANDLE;
 }
 
-VkDescriptorSet VulkanContext::GetShadowDescriptorSet(uint32_t FrameIndex) const
-{
-    UNUSED(FrameIndex);
-    return ShadowMapRT ? ShadowMapRT->GetDescriptorSet() : VK_NULL_HANDLE;
-}
-
 VkDescriptorImageInfo VulkanContext::GetShadowMapImageInfo() const
 {
-    return VkDescriptorImageInfo {
-        ShadowMapRT->GetSampler(), ShadowMapRT->GetDepthImageView(), VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL};
+    return m_Renderer3D.GetShadowMapImageInfo();
 }
+
 } // namespace JuicyEngine

@@ -24,6 +24,7 @@
 #include "VulkanMeshLibrary.h"
 #include "Renderer/Viewport.h"
 #include "vulkan/vulkan.h"
+#include "VulkanRenderer.h"
 
 namespace JuicyEngine
 {
@@ -46,11 +47,6 @@ public:
     virtual void WaitIdle() override;
     virtual void PrepareShutdown() override;
     void SetPresentationMode(PresentationMode Mode) override;
-
-    VkDescriptorSetLayout GetSceneDescriptorSetLayout() const
-    {
-        return m_SceneDescriptorSetLayout;
-    }
 
     // Viewport
     virtual void Resize(uint32_t Width, uint32_t Height) override;
@@ -88,15 +84,7 @@ public:
     VulkanMeshLibrary& GetMeshLibrary() { return m_MeshLibrary; }
 
 private:
-    void CreateViewportGraphicsPipeline();
-    void CreateShadowMapGraphicsPipeline();
     void CreatePresentationPipeline();
-
-    void CreateSceneDescriptorSetLayout();
-    void DestroySceneDescriptorSetLayout();
-
-    void CreateShadowDescriptorSetLayout();
-    void DestroyShadowDescriptorSetLayout();
 
     void CreateImGuiRenderPass();
     void CreateImGuiFramebuffers();
@@ -118,13 +106,10 @@ private:
     void DestroyPresentationResources();
 
     VkDescriptorSet GetShadowDescriptorSet(uint32_t FrameIndex) const;
-    void UpdateShadowUniforms(uint32_t FrameIndex, const glm::mat4& LightSpace);
 
 private:
     VulkanDeviceManager* m_DeviceManager = nullptr;
     VulkanSwapChain SwapChain;
-
-    VulkanPipeline ViewportGraphicsPipeline;
 
     VulkanPipeline PresentationPipeline;
     VkDescriptorSetLayout PresentationSetLayout = VK_NULL_HANDLE;
@@ -151,12 +136,9 @@ private:
     std::vector<std::unique_ptr<VulkanFramebuffer>> ImGuiFramebuffers;
     std::unique_ptr<VulkanRenderTarget> m_ViewportRT;
 
-    std::unique_ptr<VulkanRenderTarget> ShadowMapRT;
-    VulkanPipeline ShadowGraphicsPipeline;
-    VkDescriptorSetLayout ShadowDescriptorSetLayout = VK_NULL_HANDLE;
     bool m_PickingValid = false;
-
     VulkanMeshLibrary m_MeshLibrary;
+    VulkanRenderer m_Renderer3D;
 
     void* WindowPtr = nullptr;
 
@@ -165,6 +147,5 @@ private:
 
     const Camera* m_Camera = nullptr;
 
-    VkDescriptorSetLayout m_SceneDescriptorSetLayout = VK_NULL_HANDLE;
 };
 } // namespace JuicyEngine
