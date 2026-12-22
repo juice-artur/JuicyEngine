@@ -118,22 +118,60 @@ void VulkanDeviceManager::PopulateDebugMessengerCreateInfo(VkDebugUtilsMessenger
     DebugCreateInfo.flags = 0;
 }
 
+std::string FormatVulkanContext(const VkDebugUtilsMessengerCallbackDataEXT* Data)
+{
+    std::string Out;
+    if (Data->pMessageIdName)
+        Out += " [" + std::string(Data->pMessageIdName) + " #" +
+               std::to_string(Data->messageIdNumber) + "]";
+     for (uint32_t i = 0; i < Data->objectCount; ++i)
+     {
+        if (Data->pObjects[i].pObjectName)
+        {
+            Out += " object=";
+            Out += Data->pObjects[i].pObjectName;
+        }
+     }
+
+    for (uint32_t i = 0; i < Data->cmdBufLabelCount; ++i)
+    {
+        if (Data->pCmdBufLabels[i].pLabelName)
+        {
+            Out += " cmd=";
+            Out += Data->pCmdBufLabels[i].pLabelName;
+        }
+    }
+
+    for (uint32_t i = 0; i < Data->queueLabelCount; ++i)
+    {
+        if (Data->pQueueLabels[i].pLabelName)
+        {
+            Out += " queue=";
+            Out += Data->pQueueLabels[i].pLabelName;
+        }
+    }
+    return Out;
+}
+
 VkBool32 VulkanDeviceManager::DebugCallback(VkDebugUtilsMessageSeverityFlagBitsEXT MessageSeverity,
                                             VkDebugUtilsMessageTypeFlagsEXT,
                                             const VkDebugUtilsMessengerCallbackDataEXT* pCallbackData,
                                             void*)
 {
+    const std::string Context = FormatVulkanContext(pCallbackData);
+
     switch (MessageSeverity)
     {
         case VK_DEBUG_UTILS_MESSAGE_SEVERITY_VERBOSE_BIT_EXT:
-            JE_CORE_TRACE("[VULKAN] {0}", pCallbackData->pMessage);
+            JE_CORE_TRACE("[VULKAN]{0} {1}", Context, pCallbackData->pMessage);
             break;
-        case VK_DEBUG_UTILS_MESSAGE_SEVERITY_INFO_BIT_EXT: JE_CORE_INFO("[VULKAN] {0}", pCallbackData->pMessage); break;
+        case VK_DEBUG_UTILS_MESSAGE_SEVERITY_INFO_BIT_EXT: 
+            JE_CORE_INFO("[VULKAN]{0} {1}", Context, pCallbackData->pMessage); break;
         case VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT:
-            JE_CORE_WARN("[VULKAN] {0}", pCallbackData->pMessage);
+            JE_CORE_WARN("[VULKAN]{0} {1}", Context, pCallbackData->pMessage);
             break;
         case VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT:
-            JE_CORE_ERROR("[VULKAN] {0}", pCallbackData->pMessage);
+            JE_CORE_ERROR("[VULKAN]{0} {1}", Context, pCallbackData->pMessage);
             break;
         default: JE_CORE_ASSERT(false, "Incorrect enum value")
     }

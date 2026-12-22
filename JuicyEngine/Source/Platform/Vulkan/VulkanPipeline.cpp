@@ -88,6 +88,8 @@ void VulkanPipeline::Create(const GraphicsPipelineDesc& Desc,
         const auto Code = VulkanShader::ReadFile(StageDesc.Path);
         VkShaderModule Module = VulkanShader::CreateShaderModule(m_Context.GetDevice()->GetLogicalDevice(), Code);
         ShaderModules.push_back(Module);
+        m_Context.GetDevice()->GetDebug().SetObjectName(
+            VK_OBJECT_TYPE_SHADER_MODULE, Module, StageDesc.Path);
 
         VkPipelineShaderStageCreateInfo StageInfo {};
         StageInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
@@ -217,6 +219,14 @@ void VulkanPipeline::Create(const GraphicsPipelineDesc& Desc,
         m_Context.GetDevice()->GetDebug().SetObjectName(
             VK_OBJECT_TYPE_PIPELINE_LAYOUT, PipelineLayout, Desc.DebugName + ".Layout");
 
+    VkDebugUtilsObjectNameInfoEXT PipelineNameInfo {
+        VK_STRUCTURE_TYPE_DEBUG_UTILS_OBJECT_NAME_INFO_EXT,
+        nullptr,
+        VK_OBJECT_TYPE_PIPELINE,
+        0,
+        Desc.DebugName.c_str(),
+    };
+
     VkGraphicsPipelineCreateInfo PipelineInfo {};
     PipelineInfo.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
     PipelineInfo.stageCount = static_cast<uint32_t>(Stages.size());
@@ -233,6 +243,11 @@ void VulkanPipeline::Create(const GraphicsPipelineDesc& Desc,
     PipelineInfo.subpass = 0;
     PipelineInfo.pDepthStencilState = &DepthStencil;
     PipelineInfo.basePipelineHandle = VK_NULL_HANDLE;
+
+    if (m_Context.GetDevice()->GetDebug().IsEnabled() && !Desc.DebugName.empty())
+    {
+        PipelineInfo.pNext = &PipelineNameInfo;
+    }
 
     auto Result = vkCreateGraphicsPipelines(
         m_Context.GetDevice()->GetLogicalDevice(), VK_NULL_HANDLE, 1, &PipelineInfo, nullptr, &Pipeline);

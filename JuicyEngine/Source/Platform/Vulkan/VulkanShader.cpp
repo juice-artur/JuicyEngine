@@ -32,6 +32,7 @@ VkShaderModule JuicyEngine::VulkanShader::CreateShaderModule(VkDevice Device, co
     VkShaderModule ShaderModule;
     auto Result = vkCreateShaderModule(Device, &createInfo, nullptr, &ShaderModule);
 
+
     JE_CORE_ASSERT(Result == VK_SUCCESS, "Failed to create shader module!")
 
     return ShaderModule;
