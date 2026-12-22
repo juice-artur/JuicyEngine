@@ -16,6 +16,9 @@ set(SOURCES
     Source/Core/Application.cpp
     Source/Core/Log.h
     Source/Core/Log.cpp
+    Source/Core/Utf8.h
+    Source/Core//Utf8String.h
+    Source/Core//Utf8String.cpp
     Source/Core/Window.h
     Source/Core/Window.cpp
     Source/Core/Layer.h
