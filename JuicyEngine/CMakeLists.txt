@@ -84,6 +84,10 @@ set(SOURCES
     Source/Platform/Vulkan/VulkanRenderTarget.cpp 
     Source/Platform/Vulkan/VulkanImGuiBackend.h
     Source/Platform/Vulkan/VulkanImGuiBackend.cpp
+    Source/Platform/Vulkan/VulkanMeshLibrary.h
+    Source/Platform/Vulkan/VulkanMeshLibrary.cpp
+    Source/Platform/Vulkan/VulkanRenderer.h
+    Source/Platform/Vulkan/VulkanRenderer.cpp
     Source/Platform/GLTF/TinyGLTFImpl.cpp
     Source/ImGui/ImGuiBackend.h
     Source/ImGui/ImGuiLayer.cpp

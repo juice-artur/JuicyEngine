@@ -70,7 +70,7 @@ public:
         auto& Vulkan = GetVulkanContext();
         Vulkan.SetCamera(m_Camera);
         GetContext().SetPresentationMode(JuicyEngine::GraphicsContext::PresentationMode::GameWindow);
-        PushLayer(std::make_unique<RuntimeLayer>(Vulkan));
+        PushLayer(std::make_unique<RuntimeLayer>(Vulkan.GetMeshLibrary()));
     }
 private:
     JuicyEngine::Camera m_Camera;

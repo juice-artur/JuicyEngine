@@ -21,7 +21,7 @@
 #include "VulkanMesh.h"
 #include "Renderer/GraphicsContext.h"
 #include "Renderer/Mesh.h"
-#include "Renderer/MeshLibrary.h"
+#include "VulkanMeshLibrary.h"
 #include "Renderer/Viewport.h"
 #include "vulkan/vulkan.h"
 
@@ -34,7 +34,7 @@ class VulkanVertexBuffer;
 class IndexBuffer;
 class VertexBuffer;
 
-class VulkanContext : public GraphicsContext, public Viewport, public MeshLibrary
+class VulkanContext : public GraphicsContext, public Viewport
 {
 public:
     VulkanContext();
@@ -57,17 +57,6 @@ public:
     virtual ViewportSize GetSize() const override;
     virtual uint64_t GetTextureID() const override;
     int32_t PickObject(int32_t X, int32_t Y) override;
-
-    // MeshLibrary (renderer-owned resources)
-    virtual MeshHandle ImportMesh(const std::filesystem::path& Path) override;
-    virtual MeshHandle DuplicateMesh(MeshHandle Handle) override;
-    virtual bool RemoveMesh(MeshHandle Handle) override;
-    virtual void ClearMeshes() override;
-    virtual std::size_t GetMeshCount() const override;
-    virtual bool IsMeshValid(MeshHandle Handle) const override;
-    virtual std::string GetMeshName(MeshHandle Handle) const override;
-    virtual glm::mat4 GetMeshTransform(MeshHandle Handle) const override;
-    virtual void SetMeshTransform(MeshHandle Handle, const glm::mat4& Transform) override;
 
     void SetCamera(const Camera& Camera);
 
@@ -96,6 +85,7 @@ public:
     VkExtent2D GetViewportSize() const;
 
     VkDescriptorImageInfo GetShadowMapImageInfo() const;
+    VulkanMeshLibrary& GetMeshLibrary() { return m_MeshLibrary; }
 
 private:
     void CreateViewportGraphicsPipeline();
@@ -150,7 +140,6 @@ private:
     std::unique_ptr<VulkanImage> ObjectIDImage;
 
     static constexpr uint32_t MAX_FRAMES_IN_FLIGHT = 2;
-    static constexpr std::size_t MAX_MESHES = 32;
     std::vector<VkSemaphore> ImageAvailableSemaphores;
     std::vector<VkSemaphore> RenderFinishedSemaphores;
     std::vector<VkFence> GraphicsFences;
@@ -165,18 +154,17 @@ private:
     std::unique_ptr<VulkanRenderTarget> ShadowMapRT;
     VulkanPipeline ShadowGraphicsPipeline;
     VkDescriptorSetLayout ShadowDescriptorSetLayout = VK_NULL_HANDLE;
+    bool m_PickingValid = false;
+
+    VulkanMeshLibrary m_MeshLibrary;
 
     void* WindowPtr = nullptr;
 
     bool Skip = false;
     bool FramebufferResized = false;
 
-    std::vector<std::unique_ptr<VulkanMesh>> m_Meshes;
-
     const Camera* m_Camera = nullptr;
 
     VkDescriptorSetLayout m_SceneDescriptorSetLayout = VK_NULL_HANDLE;
-
-    bool m_PickingValid = false;
 };
 } // namespace JuicyEngine

@@ -32,6 +32,12 @@ struct MeshRendererComponent
     std::filesystem::path MeshAssetPath;
 };
 
+struct SpriteRendererComponent
+{
+    glm::vec4 Color {1.0f, 1.0f, 1.0f, 1.0f};
+    std::filesystem::path TextureAssetPath;
+};
+
 struct ScriptComponent
 {
     std::string TypeID;
@@ -48,7 +54,7 @@ template <typename... Components> struct ComponentGroup
 {
 };
 
-using AddableComponents = ComponentGroup<MeshRendererComponent, ScriptComponent, PointLightComponent>;
+using AddableComponents = ComponentGroup<MeshRendererComponent, ScriptComponent, PointLightComponent, SpriteRendererComponent>;
 
 template <typename T> constexpr const char* GetComponentName() = delete;
 
@@ -68,6 +74,11 @@ template <> constexpr const char* GetComponentName<MeshRendererComponent>()
 {
     return "Mesh Renderer";
 }
+template <> constexpr const char* GetComponentName<SpriteRendererComponent>()
+{
+    return "Sprite Renderer";
+}
+
 template <> constexpr const char* GetComponentName<ScriptComponent>()
 {
     return "Script";

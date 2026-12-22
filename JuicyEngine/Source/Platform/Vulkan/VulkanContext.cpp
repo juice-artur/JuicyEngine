@@ -30,7 +30,8 @@ constexpr uint32_t ViewportLightSpaceOffset = 16;
 }
 VulkanContext::VulkanContext()
     : SwapChain(*this), ViewportGraphicsPipeline(*this), PresentationPipeline(*this), RenderPass(std::make_shared<VulkanRenderPass>(*this)),
-     ShadowGraphicsPipeline(*this)
+     ShadowGraphicsPipeline(*this),
+     m_MeshLibrary(*this)
      
 {
 }
@@ -88,7 +89,10 @@ void VulkanContext::Init(void* Window)
     CreateSyncObjects();
 
     CreateDescriptorPool();
-    // Viewport framebuffer created on first use to avoid validation layer issues
+
+    m_MeshLibrary.Init(DescriptorPool, m_SceneDescriptorSetLayout,
+                   ShadowDescriptorSetLayout, MAX_FRAMES_IN_FLIGHT);
+
 
     vkDeviceWaitIdle(GetDevice()->GetLogicalDevice());
 }
@@ -166,7 +170,7 @@ void VulkanContext::Shutdown()
     ShadowMapRT.reset();
 
     ViewportGraphicsPipeline.Shutdown();
-    m_Meshes.clear();
+    m_MeshLibrary.Shutdown();
 
     vkDestroyDescriptorPool(GetDevice()->GetLogicalDevice(), DescriptorPool, nullptr);
     DestroySceneDescriptorSetLayout();
@@ -268,13 +272,12 @@ void VulkanContext::Draw()
     const glm::mat4 LightProj = glm::ortho(-OrthoSize, OrthoSize, -OrthoSize, OrthoSize, 0.1f, 50.0f);
     const glm::mat4 LightSpace = LightProj * LightView;
 
-    for (const auto& Mesh : m_Meshes)
+    for (std::size_t i = 0; i < m_MeshLibrary.SlotCount(); ++i)
     {
-        if (Mesh)
-        {
-            Mesh->UpdateUniforms(CurrentSyncIndex, View, Proj);
-            Mesh->UpdateShadowUniforms(CurrentSyncIndex, LightSpace);
-        }
+        auto* Mesh = m_MeshLibrary.TryGetRenderMesh(static_cast<MeshLibrary::MeshHandle>(i));
+        if (!Mesh) continue;
+        Mesh->UpdateUniforms(CurrentSyncIndex, View, Proj);
+        Mesh->UpdateShadowUniforms(CurrentSyncIndex, LightSpace);
     }
 
     RecordCommandBuffer(CommandBuffers[CurrentSyncIndex], LightSpace);
@@ -514,18 +517,19 @@ void VulkanContext::RecordCommandBuffer(VulkanRenderCommandBuffer& CB, const glm
             vkCmdDrawIndexed(Cmd, IndexCount, 1, 0, 0, 0);
         };
 
-        for (std::size_t MeshIndex = 0; MeshIndex < m_Meshes.size(); ++MeshIndex)
+        for (std::size_t i = 0; i < m_MeshLibrary.SlotCount(); ++i)
         {
-            const auto& Mesh = m_Meshes[MeshIndex];
-            if (!Mesh)
+            auto* Mesh = m_MeshLibrary.TryGetRenderMesh(static_cast<MeshLibrary::MeshHandle>(i));
+            if (!Mesh) 
                 continue;
+   
 
             DrawMesh(Mesh->GetVertexBuffer(),
                      Mesh->GetIndexBuffer(),
                      Mesh->GetIndexType(),
                      Mesh->GetIndexCount(),
                      Mesh->GetShadowDescriptorSet(CurrentSyncIndex),
-                     static_cast<uint32_t>(MeshIndex + 1));
+                     static_cast<uint32_t>(i + 1));
         }
 
         vkCmdEndRenderPass(CB.GetCommandBuffer());
@@ -590,9 +594,9 @@ void VulkanContext::RecordCommandBuffer(VulkanRenderCommandBuffer& CB, const glm
             vkCmdDrawIndexed(Cmd, IndexCount, 1, 0, 0, 0);
         };
 
-        for (std::size_t MeshIndex = 0; MeshIndex < m_Meshes.size(); ++MeshIndex)
+        for (std::size_t i = 0; i < m_MeshLibrary.SlotCount(); ++i)
         {
-            const auto& Mesh = m_Meshes[MeshIndex];
+            auto* Mesh = m_MeshLibrary.TryGetRenderMesh(static_cast<MeshLibrary::MeshHandle>(i));
             if (!Mesh)
                 continue;
 
@@ -601,7 +605,7 @@ void VulkanContext::RecordCommandBuffer(VulkanRenderCommandBuffer& CB, const glm
                      Mesh->GetIndexType(),
                      Mesh->GetIndexCount(),
                      Mesh->GetDescriptorSet(CurrentSyncIndex),
-                     static_cast<uint32_t>(MeshIndex + 1),
+                     static_cast<uint32_t>(i + 1),
                      LightSpace);
         }
 
@@ -785,7 +789,7 @@ void VulkanContext::RecreateSwapChain()
 
 void VulkanContext::CreateDescriptorPool()
 {
-    static constexpr uint32_t SetCount = (MAX_MESHES * 2 + 1) * MAX_FRAMES_IN_FLIGHT;
+    static uint32_t SetCount = (m_MeshLibrary.GetMaxMeshesCount() * 2 + 1) * MAX_FRAMES_IN_FLIGHT;
 
     VkDescriptorPoolSize PoolSizes[] = {{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, SetCount},
                                         {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, SetCount}};
@@ -1004,128 +1008,10 @@ int32_t VulkanContext::PickObject(int32_t X, int32_t Y)
         return -1;
 
     const uint32_t MeshIndex = ObjectID - 1;
-    if (!IsMeshValid(static_cast<MeshHandle>(MeshIndex)))
+    if (!m_MeshLibrary.IsMeshValid(static_cast<MeshLibrary::MeshHandle>(MeshIndex)))
         return -1;
 
     return static_cast<int32_t>(MeshIndex);
-}
-
-MeshLibrary::MeshHandle VulkanContext::ImportMesh(const std::filesystem::path& Path)
-{
-    if (GetMeshCount() >= MAX_MESHES)
-    {
-        JE_CORE_WARN("Cannot load mesh '{0}': scene limit of {1} meshes reached", Path.string(), MAX_MESHES);
-        return InvalidMesh;
-    }
-
-    auto Data = GLTFMeshLoader::Load(Path);
-    if (!Data)
-        return InvalidMesh;
-
-    auto Mesh = std::make_unique<VulkanMesh>(
-        *this, *Data, DescriptorPool, m_SceneDescriptorSetLayout, ShadowDescriptorSetLayout, MAX_FRAMES_IN_FLIGHT);
-    if (!Mesh->IsValid())
-        return InvalidMesh;
-
-    // Reuse a freed slot to keep handles compact.
-    std::size_t Handle = m_Meshes.size();
-    for (std::size_t i = 0; i < m_Meshes.size(); ++i)
-    {
-        if (m_Meshes[i] == nullptr)
-        {
-            Handle = i;
-            break;
-        }
-    }
-
-    if (Handle == m_Meshes.size())
-    {
-        if (m_Meshes.size() >= static_cast<std::size_t>(std::numeric_limits<int32_t>::max()))
-            return InvalidMesh;
-        m_Meshes.push_back(std::move(Mesh));
-    }
-    else
-    {
-        m_Meshes[Handle] = std::move(Mesh);
-    }
-
-    m_PickingValid = false;
-    return Handle;
-}
-
-std::size_t VulkanContext::GetMeshCount() const
-{
-    return static_cast<std::size_t>(
-        std::count_if(m_Meshes.begin(), m_Meshes.end(), [](const auto& Mesh) { return Mesh != nullptr; }));
-}
-
-bool VulkanContext::IsMeshValid(MeshHandle Handle) const
-{
-    return Handle != InvalidMesh && Handle < m_Meshes.size() && m_Meshes[Handle] != nullptr;
-}
-
-MeshLibrary::MeshHandle VulkanContext::DuplicateMesh(MeshHandle Handle)
-{
-    if (!IsMeshValid(Handle) || GetMeshCount() >= MAX_MESHES)
-        return InvalidMesh;
-
-    auto Copy = std::make_unique<VulkanMesh>(
-        *m_Meshes[Handle], DescriptorPool, m_SceneDescriptorSetLayout, ShadowDescriptorSetLayout, MAX_FRAMES_IN_FLIGHT);
-    if (!Copy->IsValid())
-        return InvalidMesh;
-
-    std::size_t NewHandle = m_Meshes.size();
-    for (std::size_t i = 0; i < m_Meshes.size(); ++i)
-    {
-        if (m_Meshes[i] == nullptr)
-        {
-            NewHandle = i;
-            break;
-        }
-    }
-
-    if (NewHandle == m_Meshes.size())
-    {
-        if (m_Meshes.size() >= static_cast<std::size_t>(std::numeric_limits<int32_t>::max()))
-            return InvalidMesh;
-        m_Meshes.push_back(std::move(Copy));
-    }
-    else
-    {
-        m_Meshes[NewHandle] = std::move(Copy);
-    }
-
-    m_PickingValid = false;
-    return NewHandle;
-}
-
-bool VulkanContext::RemoveMesh(MeshHandle Handle)
-{
-    if (!IsMeshValid(Handle))
-        return false;
-
-    WaitIdle();
-    m_Meshes[Handle].reset();
-    m_PickingValid = false;
-    return true;
-}
-
-void VulkanContext::ClearMeshes()
-{
-    m_PickingValid = false;
-
-    if (m_Meshes.empty())
-        return;
-
-    WaitIdle();
-    m_Meshes.clear();
-}
-
-std::string VulkanContext::GetMeshName(MeshHandle Handle) const
-{
-    if (!IsMeshValid(Handle))
-        return {};
-    return m_Meshes[Handle]->GetName();
 }
 
 void VulkanContext::CreateSceneDescriptorSetLayout()
@@ -1198,18 +1084,6 @@ void VulkanContext::DestroyShadowDescriptorSetLayout()
         vkDestroyDescriptorSetLayout(GetDevice()->GetLogicalDevice(), ShadowDescriptorSetLayout, nullptr);
         ShadowDescriptorSetLayout = VK_NULL_HANDLE;
     }
-}
-
-glm::mat4 VulkanContext::GetMeshTransform(MeshHandle Handle) const
-{
-    JE_CORE_ASSERT(IsMeshValid(Handle), "Invalid mesh handle")
-    return m_Meshes.at(Handle)->GetTransform();
-}
-
-void VulkanContext::SetMeshTransform(MeshHandle Handle, const glm::mat4& Transform)
-{
-    JE_CORE_ASSERT(IsMeshValid(Handle), "Invalid mesh handle")
-    m_Meshes.at(Handle)->SetTransform(Transform);
 }
 
 void VulkanContext::SetPresentationMode(PresentationMode Mode)

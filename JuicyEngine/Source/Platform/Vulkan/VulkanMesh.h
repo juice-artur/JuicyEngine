@@ -19,6 +19,7 @@ public:
                VkDescriptorSetLayout Layout,
                VkDescriptorSetLayout ShadowLayout,
                uint32_t FrameCount);
+               
     VulkanMesh(const VulkanMesh& Source,
                VkDescriptorPool Pool,
                VkDescriptorSetLayout Layout,
