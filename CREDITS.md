@@ -47,3 +47,7 @@
 - **Font Awesome Free — Copyright Fonticons, Inc.**
   - **Licensed under SIL OFL 1.1**
   - **See JuicyEngine/Assets/Fonts/fontawesome/LICENSE.txt**
+
+- **Noto Sans**
+  - **Licensed under SIL OFL 1.1**
+  - **See JuicyEngine/Assets/Fonts/Noto_Sans/OFL.txt**
