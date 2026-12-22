@@ -336,7 +336,7 @@ static bool HostGetTag(void* context, EntityHandle handle,
     if (!tag)
         return false;
 
-    std::strncpy(out, tag->Name.c_str(), outSize - 1);
+    strncpy_s(out, outSize, tag->Name.c_str(), outSize - 1);
     out[outSize - 1] = '\0';
     return true;
 }

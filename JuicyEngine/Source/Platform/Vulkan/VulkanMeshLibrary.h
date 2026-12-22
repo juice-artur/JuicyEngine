@@ -35,7 +35,7 @@ public:
     VulkanMesh* TryGetRenderMesh(MeshHandle handle);
     std::size_t SlotCount() const { return m_Meshes.size(); }
 
-    std::size_t GetMaxMeshesCount() const
+    uint32_t GetMaxMeshesCount() const
     {
         return MAX_MESHES;
     }
@@ -47,7 +47,7 @@ private:
     VkDescriptorSetLayout m_ShadowLayout = VK_NULL_HANDLE;
     uint32_t m_FramesInFlight = 0;
     std::vector<std::unique_ptr<VulkanMesh>> m_Meshes;
-    static constexpr std::size_t MAX_MESHES = 32;
+    static constexpr uint32_t MAX_MESHES = 32;
 };
 
 } //JuicyEngine
