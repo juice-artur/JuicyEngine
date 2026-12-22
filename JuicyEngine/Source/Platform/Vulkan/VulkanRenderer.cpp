@@ -145,8 +145,6 @@ void VulkanRenderer::CreateShadowResources()
     desc.VertexBindings = {{.Binding = 0, .Stride = sizeof(Vertex), .InputRate = VertexInputRate::Vertex}};
     desc.VertexAttributes = {
         {.Location = 0, .Binding = 0, .Format = VertexFormat::Float3, .Offset = offsetof(Vertex, Position)},
-        {.Location = 1, .Binding = 0, .Format = VertexFormat::Float3, .Offset = offsetof(Vertex, Color)},
-        {.Location = 2, .Binding = 0, .Format = VertexFormat::Float2, .Offset = offsetof(Vertex, TexCoord)},
     };
     desc.Constant = 1.25f;
     desc.Slope = 1.75f;
