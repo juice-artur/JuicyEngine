@@ -335,8 +335,7 @@ static bool HostGetTag(void* context, EntityHandle handle,
     const auto* tag = scene.TryGetComponent<TagComponent>(entity);
     if (!tag)
         return false;
-
-    strncpy_s(out, outSize, tag->Name.c_str(), outSize - 1);
+    std::snprintf(out, outSize, "%s", tag->Name.c_str());
     out[outSize - 1] = '\0';
     return true;
 }
