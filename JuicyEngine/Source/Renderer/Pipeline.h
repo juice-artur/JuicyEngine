@@ -73,6 +73,12 @@ struct VertexAttributeDesc
     uint32_t Offset = 0;
 };
 
+struct ColorAttachmentBlendDesc
+{
+    bool BlendEnable = false;
+    bool WriteMaskRGBA = true;
+};
+
 struct GraphicsPipelineDesc
 {
     std::string DebugName;
@@ -85,6 +91,8 @@ struct GraphicsPipelineDesc
 
     bool DepthTest = true;
     bool DepthWrite = true;
+    bool BlendEnable = false;
+    std::vector<ColorAttachmentBlendDesc> ColorAttachmentBlends; // optional per-attachment
     CullMode Cull = CullMode::None;
 
     bool DepthBiasEnable = false;

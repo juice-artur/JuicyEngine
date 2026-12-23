@@ -27,8 +27,8 @@ namespace JuicyEngine
 VulkanContext::VulkanContext()
     : SwapChain(*this), PresentationPipeline(*this), RenderPass(std::make_shared<VulkanRenderPass>(*this)),
      m_MeshLibrary(*this),
-     m_Renderer3D(*this, m_MeshLibrary)
-     
+     m_Renderer3D(*this, m_MeshLibrary),
+     m_UiRenderer(*this)
 {
 }
 
@@ -63,12 +63,19 @@ void VulkanContext::Init(void* Window)
         CommandBuffers[i].Init(*GetDevice(), CommandPool, "Main.CommandBuffer[" + std::to_string(i) + "]");
 
     m_Renderer3D.Init(MAX_FRAMES_IN_FLIGHT);
+    m_UiRenderer.Init(MAX_FRAMES_IN_FLIGHT);
 
     CreateSyncObjects();
     CreateDescriptorPool();
 
     m_MeshLibrary.Init(DescriptorPool, m_Renderer3D.GetSceneSetLayout(),
                        m_Renderer3D.GetShadowSetLayout(), MAX_FRAMES_IN_FLIGHT);
+
+    m_HudFont = std::make_unique<VulkanFontAtlas>(*this,
+                                                  "Assets/Fonts/Noto_Sans/NotoSans-Regular.fnt",
+                                                  m_UiRenderer.GetDescriptorSetLayout(),
+                                                  m_UiRenderer.GetDescriptorPool(),
+                                                  "HUD.Font");
 
 
     vkDeviceWaitIdle(GetDevice()->GetLogicalDevice());
@@ -143,6 +150,9 @@ void VulkanContext::Shutdown()
 {
     vkDeviceWaitIdle(GetDevice()->GetLogicalDevice());
 
+    m_HudFont.reset();
+    m_UiRenderer.DestroyPipeline();
+    m_UiRenderer.Shutdown();
     m_MeshLibrary.Shutdown();
     m_Renderer3D.Shutdown();
 
@@ -246,6 +256,15 @@ void VulkanContext::Draw()
 
 
     m_Renderer3D.UpdateUniforms(CurrentSyncIndex, View, Proj, LightSpace);
+
+    m_UiRenderer.BeginFrame();
+    m_UiRenderer.DrawText(m_HudFont->GetFont(),
+                          m_HudFont->GetDescriptorSet(),
+                          "FPS: 60 \n JuicyEngine",
+                          {20.0f, 20.0f},
+                          27.0f,
+                          {0.0f, 0.0f, 0.0f, 1.0f});
+    m_UiRenderer.Upload(CurrentSyncIndex);
 
     RecordCommandBuffer(CommandBuffers[CurrentSyncIndex], LightSpace);
     vkResetFences(GetDevice()->GetLogicalDevice(), 1, &GraphicsFences[CurrentSyncIndex]);
@@ -412,6 +431,9 @@ void VulkanContext::RecordCommandBuffer(VulkanRenderCommandBuffer& CB, const glm
 
         m_Renderer3D.RecordMeshes(CB, *m_ViewportRT, CurrentSyncIndex, LightSpace);
 
+        m_UiRenderer.Record(CB, CurrentSyncIndex, VPExtent);
+
+
         vkCmdEndRenderPass(CB.GetCommandBuffer());
     }
 
@@ -453,8 +475,9 @@ void VulkanContext::RecordCommandBuffer(VulkanRenderCommandBuffer& CB, const glm
         RenderPass->End(CB.GetCommandBuffer());
     }
 
-    if (m_PresentationMode == PresentationMode::EditorViewport && ImGui::GetCurrentContext() != nullptr &&
-        ImGui::GetDrawData())
+    ImDrawData* drawData = (ImGui::GetCurrentContext() != nullptr) ? ImGui::GetDrawData() : nullptr;
+    const bool hasImGuiDraws = drawData != nullptr && drawData->CmdListsCount > 0;
+    if (hasImGuiDraws)
     {
         ScopedGpuLabel Label(CB, "ImGui.Pass", DebugColor {0.8f, 0.4f, 0.2f, 1.0f});
         VkImageMemoryBarrier Barrier {};
@@ -492,7 +515,7 @@ void VulkanContext::RecordCommandBuffer(VulkanRenderCommandBuffer& CB, const glm
         RenderPassInfo.clearValueCount = 0;
 
         vkCmdBeginRenderPass(CB.GetCommandBuffer(), &RenderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
-        ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), CB.GetCommandBuffer());
+        ImGui_ImplVulkan_RenderDrawData(drawData, CB.GetCommandBuffer());
         vkCmdEndRenderPass(CB.GetCommandBuffer());
     }
 
@@ -573,7 +596,11 @@ void VulkanContext::RecreateSwapChain()
     CreateDepthResources();
     RenderPass->CreateRenderPass(SwapChain.GetFormat(), SwapChain.GetSwapChainImageViews(), SwapChain.GetExtent());
     CreateImGuiFramebuffers();
-    m_Renderer3D.CreateViewportPipeline(*m_ViewportRT);
+    if (m_ViewportRT)
+    {
+        m_Renderer3D.CreateViewportPipeline(*m_ViewportRT);
+        m_UiRenderer.CreatePipeline(m_ViewportRT->GetRenderPass(), m_ViewportRT->GetObjectIDImage() != VK_NULL_HANDLE ? 2u : 1u);
+    }
     CreateSyncObjects();
 
     if (GetPresentationMode() == PresentationMode::GameWindow)
@@ -676,6 +703,7 @@ uint64_t VulkanContext::GetTextureID() const
 void VulkanContext::DestroyViewportFramebuffer()
 {
     m_PickingValid = false;
+    m_UiRenderer.DestroyPipeline();
     m_Renderer3D.DestroyViewportPipeline();
     m_ViewportRT.reset();
 }
@@ -690,6 +718,7 @@ void VulkanContext::ResizeViewportFramebuffer(uint32_t Width, uint32_t Height)
     m_PickingValid = false;
     vkDeviceWaitIdle(GetDevice()->GetLogicalDevice());
 
+    m_UiRenderer.DestroyPipeline();
     m_Renderer3D.DestroyViewportPipeline();
     const bool IsEditor = GetPresentationMode() == PresentationMode::EditorViewport;
 
@@ -706,6 +735,7 @@ void VulkanContext::ResizeViewportFramebuffer(uint32_t Width, uint32_t Height)
     m_ViewportRT = std::make_unique<VulkanRenderTarget>(*this, Info);
 
     m_Renderer3D.CreateViewportPipeline(*m_ViewportRT);
+    m_UiRenderer.CreatePipeline(m_ViewportRT->GetRenderPass(), m_ViewportRT->GetObjectIDImage() != VK_NULL_HANDLE ? 2u : 1u);
     if (GetPresentationMode() == PresentationMode::GameWindow)
         UpdatePresentationDescriptor();
 }

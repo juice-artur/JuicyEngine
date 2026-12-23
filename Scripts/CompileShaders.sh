@@ -20,6 +20,9 @@ glslc "${ENGINE_SHADER_DIR}/Picking/picking.frag" -o "${ENGINE_SHADER_DIR}/Picki
 glslc "${ENGINE_SHADER_DIR}/present.vert" -o "${ENGINE_SHADER_DIR}/present.vert.spv"
 glslc "${ENGINE_SHADER_DIR}/present.frag" -o "${ENGINE_SHADER_DIR}/present.frag.spv"
 
+glslc "${ENGINE_SHADER_DIR}/ui.vert" -o "${ENGINE_SHADER_DIR}/ui.vert.spv"
+glslc "${ENGINE_SHADER_DIR}/ui.frag" -o "${ENGINE_SHADER_DIR}/ui.frag.spv"
+
 glslc "${ENGINE_SHADER_DIR}/simpleDepthShader.vert" -o "${ENGINE_SHADER_DIR}/simpleDepthShader.vert.spv"
 glslc "${ENGINE_SHADER_DIR}/simpleDepthShader.frag" -o "${ENGINE_SHADER_DIR}/simpleDepthShader.frag.spv"
 

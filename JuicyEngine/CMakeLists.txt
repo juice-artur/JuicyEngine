@@ -42,6 +42,8 @@ set(SOURCES
     Source/Renderer/Viewport.h
     Source/Renderer/GLTFMeshLoader.h
     Source/Renderer/GLTFMeshLoader.cpp
+    Source/Renderer/BmFont.h
+    Source/Renderer/BmFont.cpp
     Source/Scene/Camera.h
     Source/Scene/Camera.cpp
     Source/Scene/Components.h
@@ -91,6 +93,10 @@ set(SOURCES
     Source/Platform/Vulkan/VulkanMeshLibrary.cpp
     Source/Platform/Vulkan/VulkanRenderer.h
     Source/Platform/Vulkan/VulkanRenderer.cpp
+    Source/Platform/Vulkan/VulkanRenderer2D.h
+    Source/Platform/Vulkan/VulkanRenderer2D.cpp
+    Source/Platform/Vulkan/VulkanFontAtlas.h
+    Source/Platform/Vulkan/VulkanFontAtlas.cpp
     Source/Platform/GLTF/TinyGLTFImpl.cpp
     Source/ImGui/ImGuiBackend.h
     Source/ImGui/ImGuiLayer.cpp

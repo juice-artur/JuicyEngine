@@ -72,7 +72,7 @@ bool VulkanDevice::IsDeviceSuitable(VkPhysicalDevice Device)
     VkPhysicalDeviceFeatures SupportedFeatures;
     vkGetPhysicalDeviceFeatures(Device, &SupportedFeatures);
 
-    return Indices.IsComplete() && bExtensionsSupported && bSwapChainAdequate && SupportedFeatures.samplerAnisotropy;
+    return Indices.IsComplete() && bExtensionsSupported && bSwapChainAdequate && SupportedFeatures.samplerAnisotropy && SupportedFeatures.independentBlend;
 }
 
 bool VulkanDevice::IsDeviceExtensionSupport(VkPhysicalDevice Device)
@@ -111,6 +111,7 @@ void VulkanDevice::CreateLogicalDevice()
 
     VkPhysicalDeviceFeatures DeviceFeatures {};
     DeviceFeatures.samplerAnisotropy = VK_TRUE;
+    DeviceFeatures.independentBlend = VK_TRUE;
 
     VkDeviceCreateInfo DeviceCreateInfo {};
     DeviceCreateInfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;

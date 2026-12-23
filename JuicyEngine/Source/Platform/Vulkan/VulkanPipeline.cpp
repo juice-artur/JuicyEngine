@@ -166,12 +166,26 @@ void VulkanPipeline::Create(const GraphicsPipelineDesc& Desc,
     DepthStencil.stencilTestEnable = VK_FALSE;
 
     std::vector<VkPipelineColorBlendAttachmentState> ColorBlendAttachments(Desc.ColorAttachmentCount);
-    for (auto& Attachment : ColorBlendAttachments)
+    for (size_t i = 0; i < ColorBlendAttachments.size(); ++i)
     {
+        auto& Attachment = ColorBlendAttachments[i];
         Attachment = {};
-        Attachment.colorWriteMask =
-            VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
-        Attachment.blendEnable = VK_FALSE;
+        const bool blendEnable = (i < Desc.ColorAttachmentBlends.size())
+            ? Desc.ColorAttachmentBlends[i].BlendEnable
+            : Desc.BlendEnable;
+        const bool writeMask = (i < Desc.ColorAttachmentBlends.size())
+            ? Desc.ColorAttachmentBlends[i].WriteMaskRGBA
+            : true;
+        Attachment.colorWriteMask = writeMask
+            ? (VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT)
+            : 0;
+        Attachment.blendEnable = blendEnable ? VK_TRUE : VK_FALSE;
+        Attachment.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
+        Attachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+        Attachment.colorBlendOp = VK_BLEND_OP_ADD;
+        Attachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+        Attachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+        Attachment.alphaBlendOp = VK_BLEND_OP_ADD;
     }
 
     VkPipelineColorBlendStateCreateInfo ColorBlending {};

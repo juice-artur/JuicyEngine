@@ -25,6 +25,8 @@
 #include "Renderer/Viewport.h"
 #include "vulkan/vulkan.h"
 #include "VulkanRenderer.h"
+#include "VulkanRenderer2D.h"
+#include "VulkanFontAtlas.h"
 
 namespace JuicyEngine
 {
@@ -139,6 +141,8 @@ private:
     bool m_PickingValid = false;
     VulkanMeshLibrary m_MeshLibrary;
     VulkanRenderer m_Renderer3D;
+    VulkanUiRenderer m_UiRenderer;
+    std::unique_ptr<VulkanFontAtlas> m_HudFont;
 
     void* WindowPtr = nullptr;
 
