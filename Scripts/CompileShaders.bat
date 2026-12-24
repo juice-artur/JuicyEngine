@@ -18,6 +18,7 @@ glslc "%ENGINE_SHADER_DIR%/ui.frag" -o "%ENGINE_SHADER_DIR%/ui.frag.spv"
 
 glslc "%ENGINE_SHADER_DIR%/sprite.vert" -o "%ENGINE_SHADER_DIR%/sprite.vert.spv"
 glslc "%ENGINE_SHADER_DIR%/sprite.frag" -o "%ENGINE_SHADER_DIR%/sprite.frag.spv"
+glslc "%ENGINE_SHADER_DIR%/sprite_debug.frag" -o "%ENGINE_SHADER_DIR%/sprite_debug.frag.spv"
 
 glslc "%ENGINE_SHADER_DIR%/simpleDepthShader.vert" -o "%ENGINE_SHADER_DIR%/simpleDepthShader.vert.spv"
 glslc "%ENGINE_SHADER_DIR%/simpleDepthShader.frag" -o "%ENGINE_SHADER_DIR%/simpleDepthShader.frag.spv"

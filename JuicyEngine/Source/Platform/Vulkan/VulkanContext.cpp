@@ -439,6 +439,7 @@ void VulkanContext::RecordCommandBuffer(VulkanRenderCommandBuffer& CB, const glm
         m_Renderer3D.RecordMeshes(CB, *m_ViewportRT, CurrentSyncIndex, LightSpace);
 
         m_SpriteRenderer.Record(CB, CurrentSyncIndex, m_Camera->GetPosition());
+        m_SpriteRenderer.RecordDebug(CB, CurrentSyncIndex, m_Camera->GetPosition());
 
         m_UiRenderer.Record(CB, CurrentSyncIndex, VPExtent);
 
@@ -595,6 +596,7 @@ void VulkanContext::RecreateSwapChain()
 
     m_Renderer3D.DestroyViewportPipeline();
     m_SpriteRenderer.DestroyPipeline();
+    m_UiRenderer.DestroyPipeline();
     RenderPass->Shutdown();
     DestroyImGuiFramebuffers();
     SwapChain.Shutdown();

@@ -77,6 +77,21 @@ bool SceneSerializer::Save(const Scene& Source, const std::filesystem::path& Pat
                 }
             }
 
+            if (const auto* Light = Source.TryGetComponent<PointLightComponent>(Entity))
+            {
+                Json Color = Json::array();
+                for (int C = 0; C < 3; ++C)
+                {
+                    Require(std::isfinite(Light->Color[C]), "Non-finite point light color");
+                    Color.push_back(Light->Color[C]);
+                }
+                Require(std::isfinite(Light->Intensity) && std::isfinite(Light->Radius),
+                        "Non-finite point light parameters");
+                Item["pointLight"] = {{"color", Color},
+                                      {"intensity", Light->Intensity},
+                                      {"radius", Light->Radius}};
+            }
+
             if (const auto* script = Source.TryGetComponent<ScriptComponent>(Entity))
                 Item["script"] = {{"type", script->TypeID}};
 
@@ -176,6 +191,39 @@ std::unique_ptr<Scene> SceneSerializer::Load(const std::filesystem::path& Path, 
                     Sprite.TextureAssetPath = Asset.lexically_normal();
                 }
                 Result->AddComponent<SpriteRendererComponent>(Entity, std::move(Sprite));
+            }
+
+            if (Item.contains("pointLight"))
+            {
+                const auto& LightJson = Item.at("pointLight");
+                Require(LightJson.is_object(), "pointLight must be an object");
+                PointLightComponent Light {};
+                if (LightJson.contains("color"))
+                {
+                    const auto& ColorJson = LightJson.at("color");
+                    Require(ColorJson.is_array() && ColorJson.size() == 3,
+                            "pointLight.color must contain 3 numbers");
+                    for (int C = 0; C < 3; ++C)
+                    {
+                        Require(ColorJson[C].is_number(), "Invalid pointLight.color element");
+                        const float Value = ColorJson[C].get<float>();
+                        Require(std::isfinite(Value), "Non-finite point light color");
+                        Light.Color[C] = Value;
+                    }
+                }
+                if (LightJson.contains("intensity"))
+                {
+                    Require(LightJson.at("intensity").is_number(), "pointLight.intensity must be a number");
+                    Light.Intensity = LightJson.at("intensity").get<float>();
+                    Require(std::isfinite(Light.Intensity), "Non-finite point light intensity");
+                }
+                if (LightJson.contains("radius"))
+                {
+                    Require(LightJson.at("radius").is_number(), "pointLight.radius must be a number");
+                    Light.Radius = LightJson.at("radius").get<float>();
+                    Require(std::isfinite(Light.Radius), "Non-finite point light radius");
+                }
+                Result->AddComponent<PointLightComponent>(Entity, std::move(Light));
             }
 
             if (Item.contains("script"))

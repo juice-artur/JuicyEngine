@@ -31,10 +31,30 @@ static_assert(offsetof(SpritePushConstants, Model) == 0);
 static_assert(offsetof(SpritePushConstants, Color) == 64);
 static_assert(offsetof(SpritePushConstants, Billboard) == 80);
 static_assert(offsetof(SpritePushConstants, ObjectID) == 84);
+
+constexpr uint32_t MaxDebugSpriteTextures = 8;
+
+std::filesystem::path ResolveDebugTexturePath(const std::filesystem::path& Path)
+{
+    std::error_code EC;
+    if (std::filesystem::exists(Path, EC))
+        return Path;
+
+    const std::array<std::filesystem::path, 2> Fallbacks = {
+        std::filesystem::path("Assets/Images") / Path.filename(),
+        std::filesystem::path("Assets/Textures") / Path.filename(),
+    };
+    for (const auto& Candidate : Fallbacks)
+    {
+        if (std::filesystem::exists(Candidate, EC))
+            return Candidate;
+    }
+    return Path;
+}
 } // namespace
 
 VulkanSpriteRenderer::VulkanSpriteRenderer(VulkanContext& context)
-    : m_Context(context), m_Pipeline(context)
+    : m_Context(context), m_Pipeline(context), m_DebugPipeline(context)
 {
 }
 
@@ -91,7 +111,8 @@ void VulkanSpriteRenderer::CreateDescriptorResources()
     m_Context.GetDevice()->GetDebug().SetObjectName(
         VK_OBJECT_TYPE_DESCRIPTOR_SET_LAYOUT, m_DescriptorSetLayout, "Sprite.DescriptorSetLayout");
 
-    const uint32_t setCount = static_cast<uint32_t>(MaxSpriteTextures) * m_FramesInFlight;
+    const uint32_t setCount =
+        (static_cast<uint32_t>(MaxSpriteTextures) + MaxDebugSpriteTextures) * m_FramesInFlight;
     VkDescriptorPoolSize poolSizes[] = {
         {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, setCount},
         {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, setCount},
@@ -142,23 +163,40 @@ void VulkanSpriteRenderer::DestroyQuadBuffers()
 void VulkanSpriteRenderer::CreatePipeline(VkRenderPass renderPass, uint32_t colorAttachmentCount)
 {
     JE_CORE_ASSERT(colorAttachmentCount >= 2, "Sprite pipeline requires the ObjectID color attachment!");
+    CreatePipelineInternal(m_Pipeline, renderPass, colorAttachmentCount,
+                           /*writeObjectID=*/true, "Sprite.GraphicsPipeline");
+    // Debug sprites must not overwrite ObjectID: a zero ID would erase the ID of
+    // the pickable object behind the icon, so attachment 1 has write mask 0.
+    CreatePipelineInternal(m_DebugPipeline, renderPass, colorAttachmentCount,
+                           /*writeObjectID=*/false, "Sprite.Debug.GraphicsPipeline");
+}
 
+void VulkanSpriteRenderer::CreatePipelineInternal(VulkanPipeline& Pipeline,
+                                                  VkRenderPass renderPass,
+                                                  uint32_t colorAttachmentCount,
+                                                  bool writeObjectID,
+                                                  const char* debugName)
+{
     GraphicsPipelineDesc desc {};
-    desc.DebugName = "Sprite.GraphicsPipeline";
+    desc.DebugName = debugName;
     desc.ShaderStages = {
         {ShaderStage::Vertex, "Assets/Shaders/sprite.vert.spv"},
-        {ShaderStage::Fragment, "Assets/Shaders/sprite.frag.spv"},
+        {ShaderStage::Fragment,
+         writeObjectID ? "Assets/Shaders/sprite.frag.spv"
+                       : "Assets/Shaders/sprite_debug.frag.spv"},
     };
     desc.ColorAttachmentCount = colorAttachmentCount;
-    desc.DepthTest = true;
+    // Regular sprites respect scene depth; debug gizmos draw on top so they stay
+    // visible even when the light sits inside/behind a mesh.
+    desc.DepthTest = writeObjectID;
     desc.DepthWrite = false;
     desc.BlendEnable = true;
     desc.ColorAttachmentBlends.resize(colorAttachmentCount);
     desc.ColorAttachmentBlends[0] = {.BlendEnable = true, .WriteMaskRGBA = true};
     // Attachment 1 is the R32_UINT ObjectID target: blending must stay disabled
-    // on an integer format, but writes must remain enabled for picking.
+    // on an integer format.
     for (uint32_t i = 1; i < colorAttachmentCount; ++i)
-        desc.ColorAttachmentBlends[i] = {.BlendEnable = false, .WriteMaskRGBA = true};
+        desc.ColorAttachmentBlends[i] = {.BlendEnable = false, .WriteMaskRGBA = writeObjectID};
     desc.Cull = CullMode::None;
     desc.PushConstants = {
         {.Offset = 0, .Size = sizeof(SpritePushConstants),
@@ -172,12 +210,13 @@ void VulkanSpriteRenderer::CreatePipeline(VkRenderPass renderPass, uint32_t colo
         {.Location = 1, .Binding = 0, .Format = VertexFormat::Float2, .Offset = static_cast<uint32_t>(offsetof(Vertex, TexCoord))},
     };
 
-    m_Pipeline.Create(desc, renderPass, m_DescriptorSetLayout);
+    Pipeline.Create(desc, renderPass, m_DescriptorSetLayout);
 }
 
 void VulkanSpriteRenderer::DestroyPipeline()
 {
     m_Pipeline.Shutdown();
+    m_DebugPipeline.Shutdown();
 }
 
 void VulkanSpriteRenderer::Shutdown()
@@ -191,6 +230,8 @@ void VulkanSpriteRenderer::Shutdown()
 
     m_Initialized = false;
     m_Draws.clear();
+    m_DebugDraws.clear();
+    DestroyDebugTextures();
     ClearSprites();
     DestroyPipeline();
     DestroyQuadBuffers();
@@ -387,6 +428,7 @@ std::size_t VulkanSpriteRenderer::GetSpriteCount() const
 void VulkanSpriteRenderer::BeginFrame()
 {
     m_Draws.clear();
+    m_DebugDraws.clear();
 }
 
 void VulkanSpriteRenderer::DrawSprite(SpriteHandle Handle,
@@ -400,6 +442,99 @@ void VulkanSpriteRenderer::DrawSprite(SpriteHandle Handle,
         return;
 
     m_Draws.push_back({Handle, Model, Color, ObjectID, Billboard});
+}
+
+void VulkanSpriteRenderer::SetDebugSpritesEnabled(bool Enabled)
+{
+    m_DebugEnabled = Enabled;
+}
+
+VulkanSpriteRenderer::DebugEntry* VulkanSpriteRenderer::EnsureDebugTexture(
+    const std::filesystem::path& Path)
+{
+    if (Path.empty())
+        return nullptr;
+    const std::filesystem::path Resolved = ResolveDebugTexturePath(Path);
+    if (const auto it = m_DebugTextures.find(Resolved); it != m_DebugTextures.end())
+        return it->second.get();
+    if (m_DebugTextures.size() >= MaxDebugSpriteTextures)
+    {
+        JE_CORE_WARN("SpriteRenderer: debug sprite texture limit reached");
+        return nullptr;
+    }
+
+    auto texture = VulkanTexture2D::TryLoad(m_Context, Resolved, "Sprite.Debug." + Resolved.filename().string());
+    if (!texture)
+    {
+        JE_CORE_WARN("SpriteRenderer: failed to load debug sprite texture '{0}'", Resolved.string());
+        return nullptr;
+    }
+
+    const VkDevice device = m_Context.GetDevice()->GetLogicalDevice();
+    auto entry = std::make_unique<DebugEntry>();
+    entry->Path = Resolved;
+    entry->Texture = std::move(texture);
+    entry->DescriptorSets.resize(m_FramesInFlight);
+
+    std::vector<VkDescriptorSetLayout> layouts(m_FramesInFlight, m_DescriptorSetLayout);
+    VkDescriptorSetAllocateInfo allocInfo {};
+    allocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+    allocInfo.descriptorPool = m_DescriptorPool;
+    allocInfo.descriptorSetCount = m_FramesInFlight;
+    allocInfo.pSetLayouts = layouts.data();
+    if (vkAllocateDescriptorSets(device, &allocInfo, entry->DescriptorSets.data()) != VK_SUCCESS)
+    {
+        JE_CORE_WARN("SpriteRenderer: failed to allocate debug descriptor sets for '{0}'", Resolved.string());
+        return nullptr;
+    }
+
+    VkDescriptorImageInfo imageInfo {};
+    imageInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    imageInfo.imageView = entry->Texture->GetImage()->GetImageView();
+    imageInfo.sampler = entry->Texture->GetSampler();
+
+    for (uint32_t frame = 0; frame < m_FramesInFlight; ++frame)
+    {
+        VkDescriptorBufferInfo bufferInfo {
+            m_CameraBuffers[frame]->GetBuffer(), 0, sizeof(CameraData)};
+        VkWriteDescriptorSet writes[2] {};
+        writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        writes[0].dstSet = entry->DescriptorSets[frame];
+        writes[0].dstBinding = 0;
+        writes[0].descriptorCount = 1;
+        writes[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        writes[0].pImageInfo = &imageInfo;
+
+        writes[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        writes[1].dstSet = entry->DescriptorSets[frame];
+        writes[1].dstBinding = 1;
+        writes[1].descriptorCount = 1;
+        writes[1].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+        writes[1].pBufferInfo = &bufferInfo;
+        vkUpdateDescriptorSets(device, 2, writes, 0, nullptr);
+    }
+
+    return m_DebugTextures.emplace(Resolved, std::move(entry)).first->second.get();
+}
+
+void VulkanSpriteRenderer::DestroyDebugTextures()
+{
+    // Descriptor sets are freed implicitly with m_DescriptorPool in Shutdown().
+    m_DebugTextures.clear();
+}
+
+void VulkanSpriteRenderer::DrawDebugSprite(const std::filesystem::path& TexturePath,
+                                           const glm::mat4& Model,
+                                           const glm::vec4& Color,
+                                           bool Billboard)
+{
+    if (!m_DebugEnabled)
+        return;
+    // Resolve cache before recording so vkCmd* never allocates GPU resources.
+    DebugEntry* entry = EnsureDebugTexture(TexturePath);
+    if (!entry)
+        return;
+    m_DebugDraws.push_back({entry, Model, Color, Billboard});
 }
 
 void VulkanSpriteRenderer::Record(VulkanRenderCommandBuffer& cb,
@@ -442,6 +577,50 @@ void VulkanSpriteRenderer::Record(VulkanRenderCommandBuffer& cb,
             draw.Color,
             draw.Billboard ? 1u : 0u,
             draw.ObjectID,
+        };
+        vkCmdPushConstants(cmd, layout,
+                           VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+                           0, sizeof(Push), &Push);
+        vkCmdDrawIndexed(cmd, 6, 1, 0, 0, 0);
+    }
+}
+
+void VulkanSpriteRenderer::RecordDebug(VulkanRenderCommandBuffer& cb,
+                                       uint32_t frameIndex,
+                                       const glm::vec3& cameraPosition)
+{
+    if (!m_DebugEnabled || m_DebugDraws.empty() || frameIndex >= m_FramesInFlight)
+        return;
+
+    std::stable_sort(m_DebugDraws.begin(), m_DebugDraws.end(),
+                     [&](const DebugSpriteDraw& a, const DebugSpriteDraw& b)
+                     {
+                         const glm::vec3 da = glm::vec3(a.Model[3]) - cameraPosition;
+                         const glm::vec3 db = glm::vec3(b.Model[3]) - cameraPosition;
+                         return glm::dot(da, da) > glm::dot(db, db);
+                     });
+
+    ScopedGpuLabel label(cb, "Viewport.Sprites.Debug", DebugColor {1.0f, 0.5f, 0.1f, 1.0f});
+    const VkCommandBuffer cmd = cb.GetCommandBuffer();
+    const VkPipelineLayout layout = m_DebugPipeline.GetPipelineLayout();
+    m_DebugPipeline.Bind(cmd);
+
+    const VkDeviceSize offset = 0;
+    const VkBuffer vertex = m_QuadVertexBuffer->GetBuffer();
+    const VkBuffer index = m_QuadIndexBuffer->GetBuffer();
+    vkCmdBindVertexBuffers(cmd, 0, 1, &vertex, &offset);
+    vkCmdBindIndexBuffer(cmd, index, 0, VK_INDEX_TYPE_UINT32);
+
+    for (const DebugSpriteDraw& draw : m_DebugDraws)
+    {
+        const VkDescriptorSet set = draw.Entry->DescriptorSets[frameIndex];
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &set, 0, nullptr);
+
+        const SpritePushConstants Push {
+            draw.Model,
+            draw.Color,
+            draw.Billboard ? 1u : 0u,
+            0u, // ignored: debug pipeline has WriteMaskRGBA = false on attachment 1
         };
         vkCmdPushConstants(cmd, layout,
                            VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,

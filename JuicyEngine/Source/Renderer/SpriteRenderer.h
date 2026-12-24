@@ -32,6 +32,14 @@ public:
                             const glm::vec4& Color,
                             bool Billboard,
                             std::uint32_t ObjectID) = 0;
+
+    // Editor/debug-only sprites: never affect ObjectID/picking, never occupy
+    // gameplay texture slots, enabled explicitly per frame.
+    virtual void SetDebugSpritesEnabled(bool Enabled) = 0;
+    virtual void DrawDebugSprite(const std::filesystem::path& TexturePath,
+                                 const glm::mat4& Model,
+                                 const glm::vec4& Color,
+                                 bool Billboard = true) = 0;
 };
 
 } // namespace JuicyEngine

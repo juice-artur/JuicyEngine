@@ -29,6 +29,9 @@ public:
     bool DestroyEntity(entt::entity Entity);
 
     void Sync();
+    void SetDebugSpritesEnabled(bool Enabled) { m_DebugSpritesEnabled = Enabled; }
+
+    static constexpr const char* LightGizmoTexture = "Assets/Images/icons-light.png";
 
     void Prune();
 
@@ -66,6 +69,7 @@ private:
     Scene& m_Scene;
     MeshLibrary& m_Meshes;
     SpriteRenderer& m_Sprites;
+    bool m_DebugSpritesEnabled = true;
     std::unordered_map<std::uint64_t, Instance> m_Instances;
     std::unordered_map<std::uint64_t, SpriteInstance> m_SpriteInstances;
 };

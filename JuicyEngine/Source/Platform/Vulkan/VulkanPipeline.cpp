@@ -85,6 +85,10 @@ void VulkanPipeline::Create(const GraphicsPipelineDesc& Desc,
                             VkDescriptorSetLayout DescriptorSetLayout)
 {
     JE_CORE_ASSERT(DescriptorSetLayout != VK_NULL_HANDLE, "Pipeline requires a descriptor set layout!");
+    // Recreating a pipeline without releasing the previous one leaks both the
+    // VkPipeline and its VkPipelineLayout (VUID-vkDestroyDevice-device-05137).
+    if (Pipeline != VK_NULL_HANDLE)
+        Shutdown();
     DescriptorSetLayoutHandle = DescriptorSetLayout;
 
     std::vector<VkShaderModule> ShaderModules;

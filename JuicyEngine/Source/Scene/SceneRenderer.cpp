@@ -5,7 +5,9 @@
 #include "Renderer/MeshLibrary.h"
 #include "Core/Log.h"
 
+#include <algorithm>
 #include <vector>
+#include <glm/gtc/matrix_transform.hpp>
 #include "Core/Core.h"
 
 namespace JuicyEngine
@@ -274,6 +276,7 @@ bool SceneRenderer::DestroyEntity(entt::entity Entity)
 
 void SceneRenderer::Sync()
 {
+    m_Sprites.SetDebugSpritesEnabled(m_DebugSpritesEnabled);
     std::erase_if(m_PendingRelease, [this](auto Handle) { return ReleaseHandle(Handle); });
     std::erase_if(m_PendingSpriteRelease, [this](auto Handle) { return ReleaseSpriteHandle(Handle); });
     Prune();
@@ -364,6 +367,19 @@ void SceneRenderer::Sync()
                                      Renderer.Color, Renderer.Billboard, ObjectID);
             }
         });
+
+    if (m_DebugSpritesEnabled)
+    {
+        m_Scene.ForEach<IDComponent, TransformComponent, PointLightComponent>(
+            [this](entt::entity, IDComponent&, TransformComponent& Transform, PointLightComponent& Light)
+            {
+                const glm::vec3 Position = glm::vec3(Transform.Matrix[3]);
+                const glm::mat4 Model =
+                    glm::scale(glm::translate(glm::mat4(1.0f), Position), glm::vec3(1));
+                m_Sprites.DrawDebugSprite(LightGizmoTexture, Model,
+                                          glm::vec4(Light.Color, 1.0f), /*Billboard=*/true);
+            });
+    }
 }
 
 entt::entity SceneRenderer::FindEntityByID(std::uint64_t EntityID) const

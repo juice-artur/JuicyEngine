@@ -49,7 +49,16 @@ public:
                     const glm::vec4& Color,
                     bool Billboard,
                     std::uint32_t ObjectID) override;
+    void SetDebugSpritesEnabled(bool Enabled) override;
+    void DrawDebugSprite(const std::filesystem::path& TexturePath,
+                         const glm::mat4& Model,
+                         const glm::vec4& Color,
+                         bool Billboard = true) override;
     // SpriteRenderer - END
+
+    void RecordDebug(VulkanRenderCommandBuffer& cb,
+                     uint32_t frameIndex,
+                     const glm::vec3& cameraPosition);
 
 private:
     struct TextureEntry
@@ -69,10 +78,32 @@ private:
         bool Billboard = false;
     };
 
+    struct DebugEntry
+    {
+        std::filesystem::path Path;
+        std::unique_ptr<VulkanTexture2D> Texture;
+        std::vector<VkDescriptorSet> DescriptorSets; // one per frame in flight
+    };
+
+    struct DebugSpriteDraw
+    {
+        DebugEntry* Entry = nullptr;
+        glm::mat4 Model {1.0f};
+        glm::vec4 Color {1.0f};
+        bool Billboard = true;
+    };
+
     void CreateDescriptorResources();
     void CreateQuadBuffers();
     void DestroyQuadBuffers();
     void ReleaseEntry(TextureEntry& entry);
+    void CreatePipelineInternal(VulkanPipeline& Pipeline,
+                                VkRenderPass renderPass,
+                                uint32_t colorAttachmentCount,
+                                bool writeObjectID,
+                                const char* debugName);
+    DebugEntry* EnsureDebugTexture(const std::filesystem::path& Path);
+    void DestroyDebugTextures();
 
 private:
     VulkanContext& m_Context;
@@ -82,6 +113,7 @@ private:
     VkDescriptorSetLayout m_DescriptorSetLayout = VK_NULL_HANDLE;
     VkDescriptorPool m_DescriptorPool = VK_NULL_HANDLE;
     VulkanPipeline m_Pipeline;
+    VulkanPipeline m_DebugPipeline;
 
     std::vector<std::unique_ptr<VulkanUniformBuffer>> m_CameraBuffers; // per frame in flight
     std::unique_ptr<VulkanVertexBuffer> m_QuadVertexBuffer;
@@ -92,6 +124,9 @@ private:
     std::size_t m_ActiveTextureCount = 0;
 
     std::vector<SpriteDraw> m_Draws;
+    bool m_DebugEnabled = false;
+    std::unordered_map<std::filesystem::path, std::unique_ptr<DebugEntry>> m_DebugTextures;
+    std::vector<DebugSpriteDraw> m_DebugDraws;
 };
 
 } // namespace JuicyEngine

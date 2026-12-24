@@ -363,6 +363,7 @@ void EditorLayer::OnUpdate(float DeltaTime)
     DrawSceneHierarchy();
     DrawInspector();
 
+    m_SceneRenderer->SetDebugSpritesEnabled(m_SceneState == SceneState::Edit);
     m_SceneRenderer->Sync();
 
     m_Dirty = SceneSnapshot() != m_SavedSnapshot;
