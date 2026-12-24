@@ -71,6 +71,15 @@ VkShaderStageFlagBits VulkanPipeline::ToVkStage(ShaderStage Stage)
     return VK_SHADER_STAGE_VERTEX_BIT;
 }
 
+static VkShaderStageFlags ToVkStageFlags(uint32_t StageMask)
+{
+    VkShaderStageFlags Flags = 0;
+    if (StageMask & ShaderStageVertexBit) Flags |= VK_SHADER_STAGE_VERTEX_BIT;
+    if (StageMask & ShaderStageFragmentBit) Flags |= VK_SHADER_STAGE_FRAGMENT_BIT;
+    if (StageMask & ShaderStageComputeBit) Flags |= VK_SHADER_STAGE_COMPUTE_BIT;
+    return Flags;
+}
+
 void VulkanPipeline::Create(const GraphicsPipelineDesc& Desc,
                             VkRenderPass RenderPass,
                             VkDescriptorSetLayout DescriptorSetLayout)
@@ -211,7 +220,9 @@ void VulkanPipeline::Create(const GraphicsPipelineDesc& Desc,
     for (const auto& Range : Desc.PushConstants)
     {
         VkPushConstantRange VkRange {};
-        VkRange.stageFlags = ToVkStage(Range.Stage);
+        VkRange.stageFlags = Range.StageMask
+            ? ToVkStageFlags(Range.StageMask)
+            : static_cast<VkShaderStageFlags>(ToVkStage(Range.Stage));
         VkRange.offset = Range.Offset;
         VkRange.size = Range.Size;
         PushConstants.push_back(VkRange);

@@ -18,6 +18,19 @@ struct CameraData
     glm::mat4 View;
     glm::mat4 Proj;
 };
+
+struct SpritePushConstants
+{
+    glm::mat4 Model;
+    glm::vec4 Color;
+    uint32_t Billboard;
+    uint32_t ObjectID;
+};
+static_assert(sizeof(SpritePushConstants) == 88);
+static_assert(offsetof(SpritePushConstants, Model) == 0);
+static_assert(offsetof(SpritePushConstants, Color) == 64);
+static_assert(offsetof(SpritePushConstants, Billboard) == 80);
+static_assert(offsetof(SpritePushConstants, ObjectID) == 84);
 } // namespace
 
 VulkanSpriteRenderer::VulkanSpriteRenderer(VulkanContext& context)
@@ -33,6 +46,8 @@ VulkanSpriteRenderer::~VulkanSpriteRenderer()
 void VulkanSpriteRenderer::Init(uint32_t framesInFlight)
 {
     JE_CORE_ASSERT(framesInFlight > 0, "Sprite renderer requires at least one frame in flight!");
+    if (m_Initialized)
+        return;
     m_FramesInFlight = framesInFlight;
 
     CreateDescriptorResources();
@@ -46,6 +61,7 @@ void VulkanSpriteRenderer::Init(uint32_t framesInFlight)
         Desc.DebugName = "Sprite.CameraUBO[" + std::to_string(frame) + "]";
         m_CameraBuffers.push_back(std::make_unique<VulkanUniformBuffer>(m_Context, Desc));
     }
+    m_Initialized = true;
 }
 
 void VulkanSpriteRenderer::CreateDescriptorResources()
@@ -145,10 +161,8 @@ void VulkanSpriteRenderer::CreatePipeline(VkRenderPass renderPass, uint32_t colo
         desc.ColorAttachmentBlends[i] = {.BlendEnable = false, .WriteMaskRGBA = true};
     desc.Cull = CullMode::None;
     desc.PushConstants = {
-        {ShaderStage::Vertex, 0, static_cast<uint32_t>(sizeof(glm::mat4))},
-        {ShaderStage::Fragment, 64, static_cast<uint32_t>(sizeof(glm::vec4))},
-        {ShaderStage::Vertex, 80, static_cast<uint32_t>(sizeof(uint32_t))},
-        {ShaderStage::Fragment, 84, static_cast<uint32_t>(sizeof(uint32_t))},
+        {.Offset = 0, .Size = sizeof(SpritePushConstants),
+         .StageMask = ShaderStageVertexBit | ShaderStageFragmentBit},
     };
     desc.VertexBindings = {
         {.Binding = 0, .Stride = sizeof(Vertex), .InputRate = VertexInputRate::Vertex},
@@ -168,10 +182,14 @@ void VulkanSpriteRenderer::DestroyPipeline()
 
 void VulkanSpriteRenderer::Shutdown()
 {
-    const VkDevice device = m_Context.GetDevice() ? m_Context.GetDevice()->GetLogicalDevice() : VK_NULL_HANDLE;
+    if (!m_Initialized)
+        return;
+    const auto* deviceManager = m_Context.GetDevice();
+    const VkDevice device = deviceManager ? deviceManager->GetLogicalDevice() : VK_NULL_HANDLE;
     if (device == VK_NULL_HANDLE)
         return;
 
+    m_Initialized = false;
     m_Draws.clear();
     ClearSprites();
     DestroyPipeline();
@@ -310,31 +328,37 @@ bool VulkanSpriteRenderer::RemoveSprite(SpriteHandle Handle)
     if (!IsSpriteValid(Handle))
         return false;
 
-    auto& entry = m_Entries[Handle];
-    if (entry->RefCount > 1)
+    TextureEntry& entry = *m_Entries[Handle];
+    if (entry.RefCount > 1)
     {
-        --entry->RefCount;
+        --entry.RefCount;
         return true;
     }
 
-    ReleaseEntry(*entry);
+    // Copy the path before destroying the entry: entry->Path would be dangling
+    // after m_Entries[Handle].reset().
+    const std::filesystem::path path = entry.Path;
+    ReleaseEntry(entry);
     m_Entries[Handle].reset();
-    m_PathToHandle.erase(entry->Path);
-    --m_ActiveTextureCount;
+    if (const auto it = m_PathToHandle.find(path);
+        it != m_PathToHandle.end() && it->second == Handle)
+        m_PathToHandle.erase(it);
+    if (m_ActiveTextureCount > 0)
+        --m_ActiveTextureCount;
     return true;
 }
 
 void VulkanSpriteRenderer::ReleaseEntry(TextureEntry& entry)
 {
     const VkDevice device = m_Context.GetDevice()->GetLogicalDevice();
-    if (!entry.DescriptorSets.empty())
+    if (!entry.DescriptorSets.empty() && m_DescriptorPool != VK_NULL_HANDLE)
     {
         m_Context.WaitIdle();
         vkFreeDescriptorSets(device, m_DescriptorPool,
                              static_cast<uint32_t>(entry.DescriptorSets.size()),
                              entry.DescriptorSets.data());
-        entry.DescriptorSets.clear();
     }
+    entry.DescriptorSets.clear();
     entry.Texture.reset();
 }
 
@@ -413,15 +437,15 @@ void VulkanSpriteRenderer::Record(VulkanRenderCommandBuffer& cb,
         const VkDescriptorSet set = m_Entries[draw.Handle]->DescriptorSets[frameIndex];
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &set, 0, nullptr);
 
-        const uint32_t billboard = draw.Billboard ? 1u : 0u;
-        vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_VERTEX_BIT, 0,
-                           static_cast<uint32_t>(sizeof(glm::mat4)), &draw.Model);
-        vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_FRAGMENT_BIT, 64,
-                           static_cast<uint32_t>(sizeof(glm::vec4)), &draw.Color);
-        vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_VERTEX_BIT, 80,
-                           static_cast<uint32_t>(sizeof(uint32_t)), &billboard);
-        vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_FRAGMENT_BIT, 84,
-                           static_cast<uint32_t>(sizeof(uint32_t)), &draw.ObjectID);
+        const SpritePushConstants Push {
+            draw.Model,
+            draw.Color,
+            draw.Billboard ? 1u : 0u,
+            draw.ObjectID,
+        };
+        vkCmdPushConstants(cmd, layout,
+                           VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+                           0, sizeof(Push), &Push);
         vkCmdDrawIndexed(cmd, 6, 1, 0, 0, 0);
     }
 }

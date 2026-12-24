@@ -76,6 +76,7 @@ private:
 
 private:
     VulkanContext& m_Context;
+    bool m_Initialized = false;
     uint32_t m_FramesInFlight = 0;
 
     VkDescriptorSetLayout m_DescriptorSetLayout = VK_NULL_HANDLE;

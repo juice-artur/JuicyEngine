@@ -277,7 +277,7 @@ void VulkanContext::Draw()
 }
 VulkanDevice* VulkanContext::GetDevice() const
 {
-    return m_DeviceManager->GetDevice();
+    return m_DeviceManager ? m_DeviceManager->GetDevice() : nullptr;
 }
 VkInstance VulkanContext::GetInstance() const
 {

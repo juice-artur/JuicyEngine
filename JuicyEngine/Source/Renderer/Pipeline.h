@@ -14,6 +14,10 @@ enum class ShaderStage : uint8_t
     Compute
 };
 
+constexpr uint32_t ShaderStageVertexBit = 1u << static_cast<uint32_t>(ShaderStage::Vertex);
+constexpr uint32_t ShaderStageFragmentBit = 1u << static_cast<uint32_t>(ShaderStage::Fragment);
+constexpr uint32_t ShaderStageComputeBit = 1u << static_cast<uint32_t>(ShaderStage::Compute);
+
 enum class VertexFormat : uint8_t
 {
     Float,
@@ -53,9 +57,12 @@ struct ShaderStageDesc
 
 struct PushConstantRangeDesc
 {
+    // Keep Stage/Offset/Size first so positional initializers stay compatible.
     ShaderStage Stage = ShaderStage::Vertex;
     uint32_t Offset = 0;
     uint32_t Size = 0;
+    // When non-zero, overrides Stage with a combination of ShaderStage*Bit flags.
+    uint32_t StageMask = 0;
 };
 
 struct VertexBindingDesc
