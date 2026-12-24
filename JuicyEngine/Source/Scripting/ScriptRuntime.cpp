@@ -287,6 +287,8 @@ static bool HostHasComponent(void* context, EntityHandle handle,
         return scene.HasComponent<TransformComponent>(entity);
     case ScriptComponentKind::Tag:
         return scene.HasComponent<TagComponent>(entity);
+    case ScriptComponentKind::Sprite:
+        return scene.HasComponent<SpriteRendererComponent>(entity);
     }
     return false;
 }
@@ -356,21 +358,57 @@ static bool HostSetTag(void* context, EntityHandle handle,
     return true;
 }
 
+static bool HostGetSprite(void* context, EntityHandle handle,
+                          Sprite* out) noexcept
+{
+    if (!out)
+        return false;
 
+    auto& scene = *static_cast<Scene*>(context);
+    const auto entity = static_cast<entt::entity>(handle);
+    const auto* sprite = scene.TryGetComponent<SpriteRendererComponent>(entity);
+    if (!sprite)
+        return false;
+
+    for (int C = 0; C < 4; ++C)
+        out->Color[C] = sprite->Color[C];
+    out->Billboard = sprite->Billboard ? 1u : 0u;
+    return true;
+}
+
+static bool HostSetSprite(void* context, EntityHandle handle,
+                          const Sprite* value) noexcept
+{
+    if (!value)
+        return false;
+
+    auto& scene = *static_cast<Scene*>(context);
+    const auto entity = static_cast<entt::entity>(handle);
+    auto* sprite = scene.TryGetComponent<SpriteRendererComponent>(entity);
+    if (!sprite)
+        return false;
+
+    for (int C = 0; C < 4; ++C)
+        sprite->Color[C] = value->Color[C];
+    sprite->Billboard = value->Billboard != 0u;
+    return true;
+}
 
 void ScriptRuntime::Update(Scene& scene, float deltaTime)
 {
     if (!m_Current)
         return;
 
-    const HostAPI host {   
+    const HostAPI host {
          &scene,
         RotateLocalY,
         HostHasComponent,
         HostGetTransform,
         HostSetTransform,
         HostGetTag,
-        HostSetTag
+        HostSetTag,
+        HostGetSprite,
+        HostSetSprite
     };
 
     for (const auto& binding : m_Current->Bindings)

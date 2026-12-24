@@ -12,11 +12,18 @@ enum class ScriptComponentKind : std::uint32_t
 {
     Transform = 0,
     Tag       = 1,
+    Sprite    = 2,
 };
 
 struct Transform
 {
     float Matrix[16];
+};
+
+struct Sprite
+{
+    float Color[4];
+    std::uint32_t Billboard;
 };
 
 struct HostAPI
@@ -33,6 +40,11 @@ struct HostAPI
                    char* out, std::uint32_t outSize) noexcept;
     bool (*SetTag)(void* context, EntityHandle entity,
                    const char* value) noexcept;
+    // Appended after the original v1 ABI; may be null when called against an older host.
+    bool (*GetSprite)(void* context, EntityHandle entity,
+                      Sprite* out) noexcept;
+    bool (*SetSprite)(void* context, EntityHandle entity,
+                      const Sprite* value) noexcept;
 };
 
 struct ScriptType

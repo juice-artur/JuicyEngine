@@ -16,13 +16,15 @@ namespace JuicyEngine
 class Application;
 class Camera;
 class MeshLibrary;
+class SpriteRenderer;
 class Viewport;
 class Window;
 
 class EditorLayer : public Layer
 {
 public:
-    EditorLayer(Window& Window, Application& Application, Viewport& Viewport, MeshLibrary& MeshLibrary, Camera& Camera);
+    EditorLayer(Window& Window, Application& Application, Viewport& Viewport,
+                MeshLibrary& MeshLibrary, SpriteRenderer& Sprites, Camera& Camera);
     ~EditorLayer() override;
 
     void OnAttach() override;
@@ -37,6 +39,7 @@ private:
     void DuplicateEntity(entt::entity Entity);
     void DeleteEntity(entt::entity Entity);
     void OpenMeshImportDialog(entt::entity TargetEntity = entt::null);
+    void OpenTextureImportDialog(entt::entity TargetEntity);
     void OpenSceneDialog(bool Save);
     bool SaveScene(const std::filesystem::path& Path);
     enum class DocumentAction { None, New, Open, Clear, Exit };
@@ -77,6 +80,7 @@ private:
     Application& m_Application;
     Viewport& m_Viewport;
     MeshLibrary& m_MeshLibrary;
+    SpriteRenderer& m_Sprites;
     Camera& m_Camera;
 
     bool first_frame = true;

@@ -36,6 +36,7 @@ struct SpriteRendererComponent
 {
     glm::vec4 Color {1.0f, 1.0f, 1.0f, 1.0f};
     std::filesystem::path TextureAssetPath;
+    bool Billboard = false;
 };
 
 struct ScriptComponent

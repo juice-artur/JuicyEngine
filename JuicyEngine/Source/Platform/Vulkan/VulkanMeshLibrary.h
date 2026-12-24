@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Renderer/MeshLibrary.h"
+#include "Renderer/RenderResource.h"
 #include "VulkanMesh.h"
 
 
@@ -47,7 +48,7 @@ private:
     VkDescriptorSetLayout m_ShadowLayout = VK_NULL_HANDLE;
     uint32_t m_FramesInFlight = 0;
     std::vector<std::unique_ptr<VulkanMesh>> m_Meshes;
-    static constexpr uint32_t MAX_MESHES = 32;
+    static constexpr uint32_t MAX_MESHES = MaxMeshPickingIDs;
 };
 
 } //JuicyEngine

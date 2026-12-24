@@ -26,6 +26,7 @@
 #include "vulkan/vulkan.h"
 #include "VulkanRenderer.h"
 #include "VulkanRenderer2D.h"
+#include "VulkanSpriteRenderer.h"
 #include "VulkanFontAtlas.h"
 
 namespace JuicyEngine
@@ -84,6 +85,7 @@ public:
 
     VkDescriptorImageInfo GetShadowMapImageInfo() const;
     VulkanMeshLibrary& GetMeshLibrary() { return m_MeshLibrary; }
+    VulkanSpriteRenderer& GetSpriteRenderer() { return m_SpriteRenderer; }
 
 private:
     void CreatePresentationPipeline();
@@ -141,6 +143,7 @@ private:
     bool m_PickingValid = false;
     VulkanMeshLibrary m_MeshLibrary;
     VulkanRenderer m_Renderer3D;
+    VulkanSpriteRenderer m_SpriteRenderer;
     VulkanUiRenderer m_UiRenderer;
     std::unique_ptr<VulkanFontAtlas> m_HudFont;
 

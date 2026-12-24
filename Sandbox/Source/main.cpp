@@ -11,9 +11,10 @@
 class RuntimeLayer : public JuicyEngine::Layer
 {
 public:
-    explicit RuntimeLayer(JuicyEngine::MeshLibrary& Meshes)
+    explicit RuntimeLayer(JuicyEngine::MeshLibrary& Meshes, JuicyEngine::SpriteRenderer& Sprites)
         : Layer("Runtime"),
-          m_Meshes(Meshes)
+          m_Meshes(Meshes),
+          m_Sprites(Sprites)
     {
     }
 
@@ -30,7 +31,7 @@ public:
 
         m_Renderer =
             std::make_unique<JuicyEngine::SceneRenderer>(
-                m_Scene, m_Meshes);
+                m_Scene, m_Meshes, m_Sprites);
 
         if (!m_Scene.OnRuntimeStart(JE_GAME_MODULE_PATH, Error))
             throw std::runtime_error("Could not start scripts: " + Error);
@@ -58,6 +59,7 @@ public:
 
 private:
     JuicyEngine::MeshLibrary& m_Meshes;
+    JuicyEngine::SpriteRenderer& m_Sprites;
     JuicyEngine::Scene m_Scene;
     std::unique_ptr<JuicyEngine::SceneRenderer> m_Renderer;
 };
@@ -70,7 +72,8 @@ public:
         auto& Vulkan = GetVulkanContext();
         Vulkan.SetCamera(m_Camera);
         GetContext().SetPresentationMode(JuicyEngine::GraphicsContext::PresentationMode::GameWindow);
-        PushLayer(std::make_unique<RuntimeLayer>(Vulkan.GetMeshLibrary()));
+        PushLayer(std::make_unique<RuntimeLayer>(
+            Vulkan.GetMeshLibrary(), Vulkan.GetSpriteRenderer()));
     }
 private:
     JuicyEngine::Camera m_Camera;

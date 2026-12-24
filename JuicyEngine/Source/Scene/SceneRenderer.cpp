@@ -11,8 +11,8 @@
 namespace JuicyEngine
 {
 
-SceneRenderer::SceneRenderer(Scene& SceneRef, MeshLibrary& Meshes)
-    : m_Scene(SceneRef), m_Meshes(Meshes)
+SceneRenderer::SceneRenderer(Scene& SceneRef, MeshLibrary& Meshes, SpriteRenderer& Sprites)
+    : m_Scene(SceneRef), m_Meshes(Meshes), m_Sprites(Sprites)
 {
 }
 
@@ -42,6 +42,12 @@ bool SceneRenderer::ReleaseHandle(std::size_t Handle)
            m_Meshes.RemoveMesh(Handle);
 }
 
+bool SceneRenderer::ReleaseSpriteHandle(SpriteRenderer::SpriteHandle Handle)
+{
+    return Handle == SpriteRenderer::InvalidSprite || !m_Sprites.IsSpriteValid(Handle) ||
+           m_Sprites.RemoveSprite(Handle);
+}
+
 bool SceneRenderer::ReleaseByEntityID(std::uint64_t EntityID)
 {
     const auto It = m_Instances.find(EntityID);
@@ -55,6 +61,19 @@ bool SceneRenderer::ReleaseByEntityID(std::uint64_t EntityID)
     return true;
 }
 
+bool SceneRenderer::ReleaseSpriteByEntityID(std::uint64_t EntityID)
+{
+    const auto It = m_SpriteInstances.find(EntityID);
+    if (It == m_SpriteInstances.end())
+        return true;
+
+    if (!ReleaseSpriteHandle(It->second.Handle))
+        return false;
+
+    m_SpriteInstances.erase(It);
+    return true;
+}
+
 void SceneRenderer::Clear()
 {
     for (auto It = m_Instances.begin(); It != m_Instances.end();)
@@ -63,6 +82,13 @@ void SceneRenderer::Clear()
         else ++It;
     }
     std::erase_if(m_PendingRelease, [this](auto Handle) { return ReleaseHandle(Handle); });
+
+    for (auto It = m_SpriteInstances.begin(); It != m_SpriteInstances.end();)
+    {
+        if (ReleaseSpriteHandle(It->second.Handle)) It = m_SpriteInstances.erase(It);
+        else ++It;
+    }
+    std::erase_if(m_PendingSpriteRelease, [this](auto Handle) { return ReleaseSpriteHandle(Handle); });
 }
 
 void SceneRenderer::Prune()
@@ -86,6 +112,26 @@ void SceneRenderer::Prune()
 
     for (const auto EntityID : ToRemove)
         ReleaseByEntityID(EntityID);
+
+    ToRemove.clear();
+    ToRemove.reserve(m_SpriteInstances.size());
+
+    for (const auto& [EntityID, Instance] : m_SpriteInstances)
+    {
+        UNUSED(Instance);
+        bool Keep = false;
+        m_Scene.ForEach<IDComponent, SpriteRendererComponent>(
+            [&](entt::entity, IDComponent& ID, SpriteRendererComponent&)
+            {
+                if (ID.Value == EntityID)
+                    Keep = true;
+            });
+        if (!Keep)
+            ToRemove.push_back(EntityID);
+    }
+
+    for (const auto EntityID : ToRemove)
+        ReleaseSpriteByEntityID(EntityID);
 }
 
 bool SceneRenderer::SetMeshAsset(entt::entity Entity, const std::filesystem::path& AssetPath, bool ApplyImportedTransform)
@@ -131,6 +177,48 @@ bool SceneRenderer::SetMeshAsset(entt::entity Entity, const std::filesystem::pat
     return true;
 }
 
+bool SceneRenderer::SetSpriteTexture(entt::entity Entity, const std::filesystem::path& AssetPath)
+{
+    if (!m_Scene.IsValid(Entity))
+        return false;
+
+    const std::filesystem::path Normalized = NormalizeAssetPath(AssetPath);
+    if (Normalized.empty())
+        return false;
+
+    const auto NewHandle = m_Sprites.ImportSprite(Normalized);
+    if (NewHandle == SpriteRenderer::InvalidSprite)
+    {
+        JE_CORE_WARN("SceneRenderer: failed to load sprite texture '{0}'", Normalized.string());
+        return false;
+    }
+
+    const std::uint64_t EntityID = m_Scene.GetID(Entity).Value;
+    auto& Instance = m_SpriteInstances[EntityID];
+
+    if (Instance.Handle != SpriteRenderer::InvalidSprite && Instance.Handle != NewHandle)
+    {
+        if (!ReleaseSpriteHandle(Instance.Handle))
+        {
+            JE_CORE_WARN("SceneRenderer: failed to remove old sprite texture for entity {}", EntityID);
+            if (!ReleaseSpriteHandle(NewHandle))
+                m_PendingSpriteRelease.push_back(NewHandle);
+            return false;
+        }
+    }
+
+    Instance.AssetPath = Normalized;
+    Instance.LoadFailed = false;
+    Instance.Handle = NewHandle;
+
+    if (auto* Sprite = m_Scene.TryGetComponent<SpriteRendererComponent>(Entity))
+        Sprite->TextureAssetPath = Normalized;
+    else
+        m_Scene.AddComponent<SpriteRendererComponent>(
+            Entity, SpriteRendererComponent {{1.0f, 1.0f, 1.0f, 1.0f}, Normalized, false});
+    return true;
+}
+
 bool SceneRenderer::RemoveMesh(entt::entity Entity)
 {
     if (!m_Scene.IsValid(Entity))
@@ -152,13 +240,34 @@ bool SceneRenderer::RemoveMesh(entt::entity Entity)
     return true;
 }
 
+bool SceneRenderer::RemoveSprite(entt::entity Entity)
+{
+    if (!m_Scene.IsValid(Entity))
+        return false;
+
+    const std::uint64_t EntityID = m_Scene.GetID(Entity).Value;
+    const auto It = m_SpriteInstances.find(EntityID);
+    if (It != m_SpriteInstances.end())
+    {
+        if (!ReleaseSpriteHandle(It->second.Handle))
+        {
+            JE_CORE_WARN("SceneRenderer: failed to remove sprite texture for entity {}", EntityID);
+            return false;
+        }
+        m_SpriteInstances.erase(It);
+    }
+
+    m_Scene.RemoveComponent<SpriteRendererComponent>(Entity);
+    return true;
+}
+
 bool SceneRenderer::DestroyEntity(entt::entity Entity)
 {
     if (!m_Scene.IsValid(Entity))
         return false;
 
     const std::uint64_t EntityID = m_Scene.GetID(Entity).Value;
-    if (!ReleaseByEntityID(EntityID))
+    if (!ReleaseByEntityID(EntityID) || !ReleaseSpriteByEntityID(EntityID))
         return false;
     return m_Scene.DestroyEntity(Entity);
 }
@@ -166,6 +275,7 @@ bool SceneRenderer::DestroyEntity(entt::entity Entity)
 void SceneRenderer::Sync()
 {
     std::erase_if(m_PendingRelease, [this](auto Handle) { return ReleaseHandle(Handle); });
+    std::erase_if(m_PendingSpriteRelease, [this](auto Handle) { return ReleaseSpriteHandle(Handle); });
     Prune();
 
     m_Scene.ForEach<IDComponent, TransformComponent, MeshRendererComponent>(
@@ -199,6 +309,73 @@ void SceneRenderer::Sync()
             if (Instance.MeshHandle != MeshLibrary::InvalidMesh && m_Meshes.IsMeshValid(Instance.MeshHandle))
                 m_Meshes.SetMeshTransform(Instance.MeshHandle, Transform.Matrix);
         });
+
+    m_Sprites.BeginFrame();
+    m_Scene.ForEach<IDComponent, TransformComponent, SpriteRendererComponent>(
+        [this](entt::entity Entity, IDComponent& ID, TransformComponent& Transform, SpriteRendererComponent& Renderer)
+        {
+            UNUSED(Entity);
+            const std::filesystem::path DesiredPath = NormalizeAssetPath(Renderer.TextureAssetPath);
+            auto& Instance = m_SpriteInstances[ID.Value];
+            const bool PathChanged = (Instance.AssetPath != DesiredPath);
+            const bool MissingInstance = (Instance.Handle == SpriteRenderer::InvalidSprite) ||
+                                         (!m_Sprites.IsSpriteValid(Instance.Handle));
+            const bool NeedsReload = PathChanged || (MissingInstance && !Instance.LoadFailed);
+
+            if (NeedsReload)
+            {
+                if (DesiredPath.empty())
+                {
+                    if (!ReleaseSpriteHandle(Instance.Handle)) return;
+                    Instance.Handle = SpriteRenderer::InvalidSprite;
+                    Instance.AssetPath.clear();
+                    Instance.LoadFailed = false;
+                    return;
+                }
+
+                const auto NewHandle = m_Sprites.ImportSprite(DesiredPath);
+                if (NewHandle != SpriteRenderer::InvalidSprite)
+                {
+                    if (!ReleaseSpriteHandle(Instance.Handle))
+                    {
+                        JE_CORE_WARN("SceneRenderer: failed to release old sprite texture for entity {}", ID.Value);
+                        if (!ReleaseSpriteHandle(NewHandle))
+                            m_PendingSpriteRelease.push_back(NewHandle);
+                        Instance.LoadFailed = true;
+                        return;
+                    }
+                    Instance.Handle = NewHandle;
+                    Instance.AssetPath = DesiredPath;
+                    Instance.LoadFailed = false;
+                }
+                else
+                {
+                    Instance.AssetPath = DesiredPath;
+                    Instance.LoadFailed = true;
+                }
+            }
+
+            if (Instance.Handle != SpriteRenderer::InvalidSprite &&
+                Instance.Handle < MaxSpriteTextures &&
+                m_Sprites.IsSpriteValid(Instance.Handle))
+            {
+                const std::uint32_t ObjectID = SpriteObjectIDBase + static_cast<std::uint32_t>(Instance.Handle);
+                m_Sprites.DrawSprite(Instance.Handle, Transform.Matrix,
+                                     Renderer.Color, Renderer.Billboard, ObjectID);
+            }
+        });
+}
+
+entt::entity SceneRenderer::FindEntityByID(std::uint64_t EntityID) const
+{
+    entt::entity Found = entt::null;
+    m_Scene.ForEach<IDComponent>(
+        [&](entt::entity Entity, IDComponent& ID)
+        {
+            if (Found == entt::null && ID.Value == EntityID)
+                Found = Entity;
+        });
+    return Found;
 }
 
 entt::entity SceneRenderer::FindEntityByMeshHandle(std::size_t MeshHandle) const
@@ -210,18 +387,32 @@ entt::entity SceneRenderer::FindEntityByMeshHandle(std::size_t MeshHandle) const
     {
         if (Instance.MeshHandle != MeshHandle)
             continue;
-
-        entt::entity Found = entt::null;
-        m_Scene.ForEach<IDComponent>(
-            [&](entt::entity Entity, IDComponent& ID)
-            {
-                if (Found == entt::null && ID.Value == EntityID)
-                    Found = Entity;
-            });
-        return Found;
+        return FindEntityByID(EntityID);
     }
 
     return entt::null;
+}
+
+entt::entity SceneRenderer::FindEntityByObjectID(std::uint32_t ObjectID) const
+{
+    if (ObjectID == 0)
+        return entt::null;
+
+    if (ObjectID >= SpriteObjectIDBase)
+    {
+        const auto SpriteHandle = ObjectID - SpriteObjectIDBase;
+        if (SpriteHandle >= MaxSpriteTextures)
+            return entt::null;
+
+        for (const auto& [EntityID, Instance] : m_SpriteInstances)
+        {
+            if (Instance.Handle == SpriteHandle)
+                return FindEntityByID(EntityID);
+        }
+        return entt::null;
+    }
+
+    return FindEntityByMeshHandle(ObjectID - 1);
 }
 
 } // namespace JuicyEngine

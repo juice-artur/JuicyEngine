@@ -4,6 +4,7 @@
 #include "Core/Application.h"
 #include "Core/Window.h"
 #include "Renderer/MeshLibrary.h"
+#include "Renderer/SpriteRenderer.h"
 #include "Renderer/Viewport.h"
 #include "Scene/Camera.h"
 #include "Scene/SceneSerializer.h"
@@ -37,8 +38,15 @@ struct PendingMeshImport
     std::uint64_t TargetEntityID = 0; // 0 => create new entity
 };
 
+struct PendingTextureImport
+{
+    std::filesystem::path Path;
+    std::uint64_t TargetEntityID = 0;
+};
+
 std::mutex g_PendingMeshPathsMutex;
 std::vector<PendingMeshImport> g_PendingMeshImports;
+std::vector<PendingTextureImport> g_PendingTextureImports;
 std::string g_MeshStatus = "No meshes loaded";
 struct SceneFileRequest
 {
@@ -72,6 +80,23 @@ void SDLCALL OnMeshFilesSelected(void* UserData, const char* const* Files, int)
     for (const char* const* File = Files; *File; ++File)
         g_PendingMeshImports.push_back(PendingMeshImport {std::filesystem::path(*File), TargetEntityID});
 }
+
+void SDLCALL OnTextureFilesSelected(void* UserData, const char* const* Files, int)
+{
+    std::uint64_t TargetEntityID = 0;
+    if (UserData != nullptr)
+    {
+        auto* TargetPtr = static_cast<std::uint64_t*>(UserData);
+        TargetEntityID = *TargetPtr;
+        delete TargetPtr;
+    }
+
+    if (!Files || !*Files)
+        return;
+
+    const std::lock_guard Lock(g_PendingMeshPathsMutex);
+    g_PendingTextureImports.push_back(PendingTextureImport {std::filesystem::path(*Files), TargetEntityID});
+}
 }
 
 std::optional<std::filesystem::file_time_type> ReadScriptMarker()
@@ -91,12 +116,14 @@ EditorLayer::EditorLayer(Window& Window,
                          Application& Application,
                          Viewport& Viewport,
                          MeshLibrary& MeshLibrary,
+                         SpriteRenderer& Sprites,
                          Camera& Camera)
     : Layer("EditorLayer"),
       m_Window(Window),
       m_Application(Application),
       m_Viewport(Viewport),
       m_MeshLibrary(MeshLibrary),
+      m_Sprites(Sprites),
       m_Camera(Camera)
 {
     SetActiveScene(*m_EditorScene);
@@ -259,6 +286,39 @@ void EditorLayer::OnUpdate(float DeltaTime)
     {
         g_MeshStatus = "Loaded " + std::to_string(Loaded) + "/" + std::to_string(PendingImports.size());
         AddLog(g_MeshStatus);
+    }
+
+    std::vector<PendingTextureImport> PendingTextureImports;
+    {
+        const std::lock_guard Lock(g_PendingMeshPathsMutex);
+        PendingTextureImports.swap(g_PendingTextureImports);
+    }
+
+    for (const auto& Import : PendingTextureImports)
+    {
+        if (m_SceneState != SceneState::Edit)
+        {
+            AddLog("Texture import cancelled: runtime is active");
+            continue;
+        }
+
+        entt::entity Entity = entt::null;
+        m_ActiveScene->ForEach<IDComponent>([&](entt::entity Candidate, IDComponent& ID)
+        {
+            if (Entity == entt::null && ID.Value == Import.TargetEntityID)
+                Entity = Candidate;
+        });
+
+        if (!m_ActiveScene->IsValid(Entity))
+        {
+            AddLog("Texture import cancelled: target entity no longer exists");
+            continue;
+        }
+
+        if (m_SceneRenderer->SetSpriteTexture(Entity, Import.Path))
+            AddLog("Loaded sprite texture: " + Import.Path.string());
+        else
+            AddLog("Failed to load sprite texture: " + Import.Path.string());
     }
 
     if (ImGui::BeginMenuBar())
@@ -444,7 +504,7 @@ void EditorLayer::OnUpdate(float DeltaTime)
 
                 const int32_t Picked = m_Viewport.PickObject(PixelX, PixelY);
                 const entt::entity PickedEntity = (Picked >= 0)
-                    ? m_SceneRenderer->FindEntityByMeshHandle(static_cast<MeshLibrary::MeshHandle>(Picked))
+                    ? m_SceneRenderer->FindEntityByObjectID(static_cast<std::uint32_t>(Picked))
                     : entt::null;
 
                 if (PickedEntity != m_SelectedEntity)
@@ -566,6 +626,7 @@ void EditorLayer::DrawInspector()
 
     const auto* Renderer = m_ActiveScene->TryGetMeshRenderer(Entity);
     bool RemoveMeshComponent = false;
+    bool RemoveSpriteComponent = false;
     if (Renderer != nullptr)
     {
         ImGui::SeparatorText("Mesh");
@@ -578,6 +639,31 @@ void EditorLayer::DrawInspector()
         ImGui::EndDisabled();
         ImGui::SameLine();
         RemoveMeshComponent = ImGui::Button("Remove Mesh");
+    }
+
+    auto* Sprite = m_ActiveScene->TryGetComponent<SpriteRendererComponent>(Entity);
+    if (Sprite != nullptr)
+    {
+        ImGui::PushID("SpriteRendererComponent");
+        ImGui::SeparatorText("Sprite Renderer");
+
+        ImGui::BeginDisabled(m_SceneState != SceneState::Edit);
+        ImGui::ColorEdit4("Color", glm::value_ptr(Sprite->Color));
+        ImGui::Checkbox("Billboard", &Sprite->Billboard);
+        ImGui::TextWrapped("Texture: %s",
+                           Sprite->TextureAssetPath.empty() ? "<none>" : Sprite->TextureAssetPath.string().c_str());
+        if (Sprite->TextureAssetPath.empty())
+            ImGui::TextWrapped("No texture selected: nothing is rendered.");
+        if (ImGui::Button("Choose Texture..."))
+            OpenTextureImportDialog(Entity);
+        ImGui::SameLine();
+        if (ImGui::Button("Clear Texture") && !Sprite->TextureAssetPath.empty())
+            Sprite->TextureAssetPath.clear();
+        ImGui::SameLine();
+        RemoveSpriteComponent = ImGui::Button("Remove Sprite");
+        ImGui::EndDisabled();
+
+        ImGui::PopID();
     }
 
     const auto* script = m_ActiveScene->TryGetComponent<ScriptComponent>(Entity);
@@ -703,6 +789,14 @@ void EditorLayer::DrawInspector()
             AddLog("Failed to remove mesh from entity");
         return;
     }
+    if (RemoveSpriteComponent)
+    {
+        if (m_SceneRenderer->RemoveSprite(Entity))
+            AddLog("Removed sprite from entity");
+        else
+            AddLog("Failed to remove sprite from entity");
+        return;
+    }
     if (Delete)
         DeleteEntity(Entity);
     else if (Duplicate)
@@ -762,6 +856,26 @@ void EditorLayer::OnEvent(Event& event)
     });
 }
 
+void EditorLayer::OpenTextureImportDialog(entt::entity TargetEntity)
+{
+    if (m_SceneState != SceneState::Edit || !m_ActiveScene->IsValid(TargetEntity))
+        return;
+
+    static const SDL_DialogFileFilter Filters[] = {
+        {"Images", "png;jpg;jpeg;bmp;tga;gif;psd"},
+        {"All files", "*"},
+    };
+
+    auto* UserData = new std::uint64_t(m_ActiveScene->GetID(TargetEntity).Value);
+    SDL_ShowOpenFileDialog(OnTextureFilesSelected,
+                           UserData,
+                           m_Window.GetSDLWindow(),
+                           Filters,
+                           static_cast<int>(std::size(Filters)),
+                           nullptr,
+                           false);
+}
+
 void EditorLayer::OpenMeshImportDialog(entt::entity TargetEntity)
 {
     if (m_SceneState != SceneState::Edit)
@@ -818,6 +932,14 @@ std::string EditorLayer::SceneSnapshot() const
         const auto* Mesh = m_EditorScene->TryGetMeshRenderer(Entity);
         Out << ' ' << (Mesh != nullptr);
         if (Mesh) Out << std::quoted(Mesh->MeshAssetPath.generic_string());
+        const auto* Sprite = m_EditorScene->TryGetComponent<SpriteRendererComponent>(Entity);
+        Out << ' ' << (Sprite != nullptr);
+        if (Sprite)
+        {
+            for (int C = 0; C < 4; ++C) Out << ' ' << Sprite->Color[C];
+            Out << ' ' << Sprite->Billboard
+                << std::quoted(Sprite->TextureAssetPath.generic_string());
+        }
         const auto* script = m_EditorScene->TryGetComponent<ScriptComponent>(Entity);
         Out << ' ' << (script != nullptr);
         if (script)
@@ -941,7 +1063,7 @@ void EditorLayer::SetActiveScene(Scene& SceneRef)
     m_SelectedEntity = entt::null;
 
     m_SceneRenderer =
-        std::make_unique<SceneRenderer>(SceneRef, m_MeshLibrary);
+        std::make_unique<SceneRenderer>(SceneRef, m_MeshLibrary, m_Sprites);
 
     m_SceneRenderer->Sync();
 }

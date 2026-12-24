@@ -7,6 +7,10 @@
 namespace JuicyEngine
 {
 
+inline constexpr std::uint32_t MaxMeshPickingIDs = 32;
+inline constexpr std::uint32_t SpriteObjectIDBase = MaxMeshPickingIDs + 1;
+inline constexpr std::size_t MaxSpriteTextures = 64;
+
 // API-agnostic resource creation descriptors.
 // Backends consume these and map fields to native API objects.
 struct BufferDesc

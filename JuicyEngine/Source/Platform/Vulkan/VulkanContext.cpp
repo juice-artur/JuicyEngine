@@ -28,6 +28,7 @@ VulkanContext::VulkanContext()
     : SwapChain(*this), PresentationPipeline(*this), RenderPass(std::make_shared<VulkanRenderPass>(*this)),
      m_MeshLibrary(*this),
      m_Renderer3D(*this, m_MeshLibrary),
+     m_SpriteRenderer(*this),
      m_UiRenderer(*this)
 {
 }
@@ -63,6 +64,7 @@ void VulkanContext::Init(void* Window)
         CommandBuffers[i].Init(*GetDevice(), CommandPool, "Main.CommandBuffer[" + std::to_string(i) + "]");
 
     m_Renderer3D.Init(MAX_FRAMES_IN_FLIGHT);
+    m_SpriteRenderer.Init(MAX_FRAMES_IN_FLIGHT);
     m_UiRenderer.Init(MAX_FRAMES_IN_FLIGHT);
 
     CreateSyncObjects();
@@ -153,6 +155,7 @@ void VulkanContext::Shutdown()
     m_HudFont.reset();
     m_UiRenderer.DestroyPipeline();
     m_UiRenderer.Shutdown();
+    m_SpriteRenderer.Shutdown();
     m_MeshLibrary.Shutdown();
     m_Renderer3D.Shutdown();
 
@@ -256,6 +259,7 @@ void VulkanContext::Draw()
 
 
     m_Renderer3D.UpdateUniforms(CurrentSyncIndex, View, Proj, LightSpace);
+    m_SpriteRenderer.UpdateCamera(CurrentSyncIndex, View, Proj);
 
     m_UiRenderer.BeginFrame();
     m_UiRenderer.DrawText(m_HudFont->GetFont(),
@@ -410,7 +414,10 @@ void VulkanContext::RecordCommandBuffer(VulkanRenderCommandBuffer& CB, const glm
 
         std::array<VkClearValue, 3> ViewportClearValues {};
         ViewportClearValues[0].color = {{1.0f, 1.0f, 1.0f, 1.0f}};
-        ViewportClearValues[1].depthStencil = {1.0f, 0};
+        if (m_ViewportRT->GetObjectIDImage() != VK_NULL_HANDLE)
+            ViewportClearValues[1].color = {{0u, 0u, 0u, 0u}};
+        else
+            ViewportClearValues[1].depthStencil = {1.0f, 0};
         ViewportClearValues[2].depthStencil = {1.0f, 0};
         ViewportRPInfo.clearValueCount = static_cast<uint32_t>(ViewportClearValues.size());
         ViewportRPInfo.pClearValues = ViewportClearValues.data();
@@ -430,6 +437,8 @@ void VulkanContext::RecordCommandBuffer(VulkanRenderCommandBuffer& CB, const glm
         vkCmdSetScissor(CB.GetCommandBuffer(), 0, 1, &ScissorVP);
 
         m_Renderer3D.RecordMeshes(CB, *m_ViewportRT, CurrentSyncIndex, LightSpace);
+
+        m_SpriteRenderer.Record(CB, CurrentSyncIndex, m_Camera->GetPosition());
 
         m_UiRenderer.Record(CB, CurrentSyncIndex, VPExtent);
 
@@ -585,6 +594,7 @@ void VulkanContext::RecreateSwapChain()
         vkDestroyFence(GetDevice()->GetLogicalDevice(), Fence, nullptr);
 
     m_Renderer3D.DestroyViewportPipeline();
+    m_SpriteRenderer.DestroyPipeline();
     RenderPass->Shutdown();
     DestroyImGuiFramebuffers();
     SwapChain.Shutdown();
@@ -599,6 +609,7 @@ void VulkanContext::RecreateSwapChain()
     if (m_ViewportRT)
     {
         m_Renderer3D.CreateViewportPipeline(*m_ViewportRT);
+        m_SpriteRenderer.CreatePipeline(m_ViewportRT->GetRenderPass(), 2u);
         m_UiRenderer.CreatePipeline(m_ViewportRT->GetRenderPass(), m_ViewportRT->GetObjectIDImage() != VK_NULL_HANDLE ? 2u : 1u);
     }
     CreateSyncObjects();
@@ -704,6 +715,7 @@ void VulkanContext::DestroyViewportFramebuffer()
 {
     m_PickingValid = false;
     m_UiRenderer.DestroyPipeline();
+    m_SpriteRenderer.DestroyPipeline();
     m_Renderer3D.DestroyViewportPipeline();
     m_ViewportRT.reset();
 }
@@ -719,6 +731,7 @@ void VulkanContext::ResizeViewportFramebuffer(uint32_t Width, uint32_t Height)
     vkDeviceWaitIdle(GetDevice()->GetLogicalDevice());
 
     m_UiRenderer.DestroyPipeline();
+    m_SpriteRenderer.DestroyPipeline();
     m_Renderer3D.DestroyViewportPipeline();
     const bool IsEditor = GetPresentationMode() == PresentationMode::EditorViewport;
 
@@ -735,6 +748,7 @@ void VulkanContext::ResizeViewportFramebuffer(uint32_t Width, uint32_t Height)
     m_ViewportRT = std::make_unique<VulkanRenderTarget>(*this, Info);
 
     m_Renderer3D.CreateViewportPipeline(*m_ViewportRT);
+    m_SpriteRenderer.CreatePipeline(m_ViewportRT->GetRenderPass(), 2u);
     m_UiRenderer.CreatePipeline(m_ViewportRT->GetRenderPass(), m_ViewportRT->GetObjectIDImage() != VK_NULL_HANDLE ? 2u : 1u);
     if (GetPresentationMode() == PresentationMode::GameWindow)
         UpdatePresentationDescriptor();
@@ -838,11 +852,18 @@ int32_t VulkanContext::PickObject(int32_t X, int32_t Y)
     if (ObjectID == 0)
         return -1;
 
+    if (ObjectID >= SpriteObjectIDBase)
+    {
+        if (ObjectID >= SpriteObjectIDBase + MaxSpriteTextures)
+            return -1;
+        return static_cast<int32_t>(ObjectID);
+    }
+
     const uint32_t MeshIndex = ObjectID - 1;
     if (!m_MeshLibrary.IsMeshValid(static_cast<MeshLibrary::MeshHandle>(MeshIndex)))
         return -1;
 
-    return static_cast<int32_t>(MeshIndex);
+    return static_cast<int32_t>(ObjectID);
 }
 
 

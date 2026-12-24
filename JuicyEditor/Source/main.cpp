@@ -20,7 +20,8 @@ public:
                 GetWindow(), Vulkan)));
 
         PushLayer(std::make_unique<JuicyEngine::EditorLayer>(
-            GetWindow(), *this, Vulkan, Vulkan.GetMeshLibrary(), m_EditorCamera));
+            GetWindow(), *this, Vulkan, Vulkan.GetMeshLibrary(),
+            Vulkan.GetSpriteRenderer(), m_EditorCamera));
 
     }
 

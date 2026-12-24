@@ -77,4 +77,17 @@ struct ScriptComponentAccess<Transform>
         return host.SetTransform && host.SetTransform(host.Context, entity, &value);
     }
 };
+
+template<>
+struct ScriptComponentAccess<Sprite>
+{
+    static bool Get(const HostAPI& host, EntityHandle entity, Sprite& out) noexcept
+    {
+        return host.GetSprite && host.GetSprite(host.Context, entity, &out);
+    }
+    static bool Set(const HostAPI& host, EntityHandle entity, const Sprite& value) noexcept
+    {
+        return host.SetSprite && host.SetSprite(host.Context, entity, &value);
+    }
+};
 }

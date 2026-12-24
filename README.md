@@ -14,11 +14,13 @@ and window close offer **Save / Discard / Cancel** when there are unsaved edits.
 Canceling Save As or failing to save does not proceed with the pending action.
 
 Format version 1 stores an `entities` array with `uuid` (UUID v4), `name`,
-`transform` (16 column-major numbers), and optional `mesh.asset`. Asset paths
-are relative to the scene file where possible and are resolved against its
-directory when loading. Runtime entity IDs and renderer handles are never
-written to disk. Missing assets retain their references; renderer loading
-errors are logged. Invalid scene files leave the current scene intact.
+`transform` (16 column-major numbers), optional `mesh.asset`, and optional
+`sprite` (`color` as 4 numbers, `billboard` boolean, optional `texture.asset`).
+A sprite with no `texture.asset` is not rendered. Asset paths are relative to
+the scene file where possible and are resolved against its directory when
+loading. Runtime entity IDs and renderer handles are never written to disk.
+Missing assets retain their references; renderer loading errors are logged.
+Invalid scene files leave the current scene intact.
 
 ### Scene lifetime and duplication
 

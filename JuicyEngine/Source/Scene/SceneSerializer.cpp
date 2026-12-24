@@ -58,6 +58,25 @@ bool SceneSerializer::Save(const Scene& Source, const std::filesystem::path& Pat
                 Item["mesh"] = {{"asset", (Relative.empty() ? Asset : Relative).generic_string()}};
             }
 
+            if (const auto* Sprite = Source.TryGetComponent<SpriteRendererComponent>(Entity))
+            {
+                Json Color = Json::array();
+                for (int C = 0; C < 4; ++C)
+                {
+                    Require(std::isfinite(Sprite->Color[C]), "Non-finite sprite color");
+                    Color.push_back(Sprite->Color[C]);
+                }
+                Item["sprite"] = {{"color", Color},
+                                  {"billboard", Sprite->Billboard}};
+                if (!Sprite->TextureAssetPath.empty())
+                {
+                    auto Asset = std::filesystem::absolute(Sprite->TextureAssetPath).lexically_normal();
+                    auto Relative = Asset.lexically_relative(Base);
+                    Item["sprite"]["texture"] =
+                        {{"asset", (Relative.empty() ? Asset : Relative).generic_string()}};
+                }
+            }
+
             if (const auto* script = Source.TryGetComponent<ScriptComponent>(Entity))
                 Item["script"] = {{"type", script->TypeID}};
 
@@ -124,6 +143,39 @@ std::unique_ptr<Scene> SceneSerializer::Load(const std::filesystem::path& Path, 
                 Require(!Asset.empty(), "Empty mesh asset path");
                 if (Asset.is_relative()) Asset = Base / Asset;
                 Result->AddComponent<MeshRendererComponent>(Entity, Asset.lexically_normal());
+            }
+
+            if (Item.contains("sprite"))
+            {
+                const auto& SpriteJson = Item.at("sprite");
+                Require(SpriteJson.is_object(), "sprite must be an object");
+                SpriteRendererComponent Sprite {};
+                if (SpriteJson.contains("color"))
+                {
+                    const auto& ColorJson = SpriteJson.at("color");
+                    Require(ColorJson.is_array() && ColorJson.size() == 4,
+                            "sprite.color must contain 4 numbers");
+                    for (int C = 0; C < 4; ++C)
+                    {
+                        Require(ColorJson[C].is_number(), "Invalid sprite.color element");
+                        const float Value = ColorJson[C].get<float>();
+                        Require(std::isfinite(Value), "Non-finite sprite color");
+                        Sprite.Color[C] = Value;
+                    }
+                }
+                if (SpriteJson.contains("billboard"))
+                {
+                    Require(SpriteJson.at("billboard").is_boolean(), "sprite.billboard must be a boolean");
+                    Sprite.Billboard = SpriteJson.at("billboard").get<bool>();
+                }
+                if (SpriteJson.contains("texture"))
+                {
+                    auto Asset = std::filesystem::path(SpriteJson.at("texture").at("asset").get<std::string>());
+                    Require(!Asset.empty(), "Empty sprite texture asset path");
+                    if (Asset.is_relative()) Asset = Base / Asset;
+                    Sprite.TextureAssetPath = Asset.lexically_normal();
+                }
+                Result->AddComponent<SpriteRendererComponent>(Entity, std::move(Sprite));
             }
 
             if (Item.contains("script"))

@@ -41,6 +41,24 @@ VulkanTexture2D::~VulkanTexture2D()
     vkDestroySampler(m_Context.GetDevice()->GetLogicalDevice(), TextureSampler, nullptr);
 }
 
+std::unique_ptr<VulkanTexture2D> VulkanTexture2D::TryLoad(VulkanContext& Context,
+                                                          const std::filesystem::path& Path,
+                                                          std::string_view DebugName)
+{
+    int TexChannels = 0;
+    int LoadWidth = 0;
+    int LoadHeight = 0;
+    stbi_uc* Pixels = stbi_load(Path.string().c_str(), &LoadWidth, &LoadHeight, &TexChannels, STBI_rgb_alpha);
+    if (!Pixels)
+        return nullptr;
+
+    auto Texture = std::make_unique<VulkanTexture2D>(
+        Context, Pixels, LoadWidth, LoadHeight,
+        DebugName.empty() ? std::string_view(Path.string()) : DebugName);
+    stbi_image_free(Pixels);
+    return Texture;
+}
+
 void VulkanTexture2D::CreateTextureSampler()
 {
     VkPhysicalDeviceProperties Properties {};
